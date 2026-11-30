@@ -25,7 +25,8 @@ Sobald ein Gerät den **kleinen Server auf deinem PC zu Hause** erreicht, gleich
 - **Angebot und Rechnung** pro Baustelle zum Drucken oder als PDF, im klassischen Layout:
   - Firmenkopf, Datum, Nummer, Zielort, Empfänger, Kundennummer
   - Positionen mit Code, Beschreibung, ME, Menge, Einzelpreis, Betrag und USt.
-  - Unten Zahlungsart, Bank/IBAN, MwSt.-Aufstellung, Betrag Details und „Zu zahlen gesamt“
+  - **Rechnung:** unten Zahlungsart, Bank/IBAN, MwSt.-Aufstellung, Betrag Details und „Zu zahlen gesamt“
+  - **Angebot:** ohne MwSt.-Angaben, ohne Kundendaten-Zeile und ohne Bankbereich. Unten steht nur die Angebotssumme, bei Nachlass mit Summe vor Nachlass.
   - **Aufgeteilt in „Material“ und „Arbeit“**, jeweils mit Zwischensumme, darunter die Gesamtsumme. Das lässt sich abschalten. Ob ein Eintrag zu Material oder Arbeit gehört, stellst du in der Preisliste ein („Im Angebot unter“). Beim Einfügen einer Liste zählt alles mit der Kategorie „Arbeit“ (oder z.B. „Verlegen“, „Montage“) zur Arbeit. Stunden sind immer Arbeit.
   - Die Positionen kommen automatisch aus Material/Leistungen und Stunden der Baustelle. Die Stunden lassen sich pro Eintrag (mit Tätigkeit) oder pro Stundensatz zusammengefasst ausweisen.
   - **Nachlass in %** pro Baustelle, getrennt für Material und Arbeit. Er erscheint unter der jeweiligen Zwischensumme und unten im Feld „Rabatte“, die MwSt. wird vom Betrag nach Nachlass berechnet.

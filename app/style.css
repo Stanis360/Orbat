@@ -326,6 +326,9 @@ body.vollbild { overflow: hidden; overscroll-behavior: none; }
 .dok-zahlen { display: flex; justify-content: space-between; align-items: center; background: #e6e6e6; padding: 6px 8px; margin-left: auto; width: calc(100% / 3); }
 .dok-zahlen span { font-weight: 700; }
 .dok-zahlen b { font-size: 14px; }
+.dok-summe { margin-left: auto; min-width: 300px; border-collapse: collapse; font-size: 13px; }
+.dok-summe td { padding: 5px 8px; }
+.dok-summe tr.gesamt td { font-weight: 700; font-size: 15px; background: #e6e6e6; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; }
 .dok-steuer.mit-rand { border-top: 1.5px solid #000; }
 .dok-titel small { display: block; font-size: 11px; font-weight: 400; margin-top: 2px; }
 .superbill { margin: 10px 0; background: color-mix(in srgb, var(--blau) 8%, var(--karte)); }

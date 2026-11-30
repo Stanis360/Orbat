@@ -68,6 +68,11 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   kopf(ARTEN[art], `#/b/${id}`);
   const f = firma();
   const satz = preise.mwst(b);
+  // Angebot: ohne MwSt.-Angaben, Kundendaten-Zeile und Bankbereich
+  const istAngebot = art === "angebot";
+  const ustTd = istAngebot ? "" : `<td class="r">${fmt(satz)}</td>`;
+  const leerTd = istAngebot ? "" : "<td></td>";
+  const spalten = istAngebot ? 6 : 7;
   const zusammen = store.getMeta("stundenZusammen", false);
   const aufteilen = store.getMeta("aufteilen", true);
   // Positionen ohne Kundenpreis (z.B. Verbrauchsmaterial wie Silikon-Tuben) kommen nicht aufs Dokument
@@ -85,7 +90,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   const rabatte = r2(Object.values(rabatt).reduce((a, x) => a + x, 0));
   const netto = r2(waren - rabatte);
   const steuer = r2((netto * satz) / 100);
-  const nachlassZeile = (k) => (rabatt[k] ? `<tr class="dok-nachlass"><td colspan="5">abzgl. ${fmt(nachlass[k])} % Nachlass auf ${preise.ARTEN[k]}</td><td class="r">-${z2(rabatt[k])}</td><td></td></tr>` : "");
+  const nachlassZeile = (k) => (rabatt[k] ? `<tr class="dok-nachlass"><td colspan="5">abzgl. ${fmt(nachlass[k])} % Nachlass auf ${preise.ARTEN[k]}</td><td class="r">-${z2(rabatt[k])}</td>${leerTd}</tr>` : "");
   const sk = schluesselVon(art);
   const nummer = b[`${sk}Nr`] || String(nr(sk));
   const dokDatum = b[`${sk}Datum`] || heute();
@@ -100,7 +105,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   const firmaFehlt = !f.name;
   const kundeFehlt = !b.kunde;
 
-  const zeile = (p) => `<tr><td>${esc(p.text)}</td><td>${esc(p.me)}</td><td class="r">${z2(p.menge)}</td><td class="r">${z2(p.preis)}</td><td></td><td class="r">${z2(p.menge * p.preis)}</td><td class="r">${fmt(satz)}</td></tr>`;
+  const zeile = (p) => `<tr><td>${esc(p.text)}</td><td>${esc(p.me)}</td><td class="r">${z2(p.menge)}</td><td class="r">${z2(p.preis)}</td><td></td><td class="r">${z2(p.menge * p.preis)}</td>${ustTd}</tr>`;
   inhalt.innerHTML = `
     <div class="nicht-drucken dok-steuerung">
       <div class="filter">${Object.entries(ARTEN).map(([k, l]) => `<a class="chip ${k === art ? "aktiv" : ""}" href="#/dok/${id}/${k}">${l}</a>`).join("")}</div>
@@ -112,14 +117,14 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
           <label class="feld halb"><span>${istAufstellung ? "Rechnungs-Nr. (wie in SuperBill)" : "Nummer"}</span><input name="nr" value="${esc(nummer)}"></label>
           <label class="feld halb"><span>${istAufstellung ? "Rechnungsdatum" : "Datum"}</span><input name="datum" type="date" value="${esc(dokDatum)}"></label>
           <label class="feld"><span>Einleitung (erste Zeile, z.B. „Liefern und verlegen der Wand- und Bodenfliesen für das Bad“)</span><input name="text" value="${esc(text)}"></label>
-          <label class="feld halb"><span>MwSt.</span><select name="mwst">${mwstOptionen(b.mwst || "").map(([k, l]) => `<option value="${esc(k)}" ${k === (b.mwst || "") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+          <label class="feld halb" ${istAngebot ? "hidden" : ""}><span>MwSt.</span><select name="mwst">${mwstOptionen(b.mwst || "").map(([k, l]) => `<option value="${esc(k)}" ${k === (b.mwst || "") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
           <label class="feld halb"><span>Nachlass Material %</span><input name="nachlassMaterial" inputmode="decimal" value="${esc(b.nachlassMaterial || "")}" placeholder="0"></label>
           <label class="feld halb"><span>Nachlass Arbeit %</span><input name="nachlassArbeit" inputmode="decimal" value="${esc(b.nachlassArbeit || "")}" placeholder="0"></label>
           <label class="feld check halb"><input type="checkbox" name="zusammen" ${zusammen ? "checked" : ""}><span>Stunden zusammenfassen</span></label>
           <label class="feld check"><input type="checkbox" name="aufteilen" ${aufteilen ? "checked" : ""}><span>In Material und Arbeit aufteilen (mit Zwischensummen)</span></label>
         </div>
       </form>
-      ${satz === 0 && !f.hinweis0 ? `<p class="warnbox">0 % MwSt.: Es ist noch kein Hinweistext hinterlegt (z.B. zur Umkehr der Steuerschuldnerschaft). <a class="link" href="#/einstellungen">In den Firmendaten eintragen</a></p>` : ""}
+      ${satz === 0 && !f.hinweis0 && !istAngebot ? `<p class="warnbox">0 % MwSt.: Es ist noch kein Hinweistext hinterlegt (z.B. zur Umkehr der Steuerschuldnerschaft). <a class="link" href="#/einstellungen">In den Firmendaten eintragen</a></p>` : ""}
       ${art !== "angebot" ? `<div class="karte superbill">
         <b>Für SuperBill</b> <small class="leise">– Text und Beträge für die elektronische Rechnung</small>
         ${fehlt.length ? `<p class="warnbox klein">Für den Satz fehlt noch: ${fehlt.join(", ")}. <a class="link" href="#" id="sb-daten">Jetzt eintragen</a></p>` : ""}
@@ -154,32 +159,38 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
         <div class="zelle hoch"><small>Adresse</small><b>${esc(b.adresse || "")}&nbsp;</b></div>
         <div class="zelle hoch"><small>Empfänger</small><b>${esc(b.kunde || "")}&nbsp;</b></div>
       </div>
-      <div class="dok-raster vier">
+      ${istAngebot ? "" : `      <div class="dok-raster vier">
         <div class="zelle"><small>Kundennr.</small><b>${esc(b.kundennr || "")}&nbsp;</b></div>
         <div class="zelle"><small>Währung</small><b>EUR</b></div>
         <div class="zelle"><small>USt.-ID</small><b>${esc(b.kundeUstId || "")}&nbsp;</b></div>
         <div class="zelle"><small>Steuernummer</small><b>${esc(b.kundeSteuernr || "")}&nbsp;</b></div>
-      </div>
+      </div>`}
 
       <table class="dok-pos">
-        <thead><tr><th>Beschreibung</th><th>ME</th><th class="r">Menge</th><th class="r">Einzelpreis</th><th class="r">Rabatt</th><th class="r">Betrag</th><th class="r">USt.</th></tr></thead>
+        <thead><tr><th>Beschreibung</th><th>ME</th><th class="r">Menge</th><th class="r">Einzelpreis</th><th class="r">Rabatt</th><th class="r">Betrag</th>${istAngebot ? "" : `<th class="r">USt.</th>`}</tr></thead>
         <tbody>
-          ${text ? `<tr><td>${esc(text)}</td><td></td><td class="r">0,00</td><td class="r">0,00</td><td></td><td class="r">0,00</td><td class="r">${fmt(satz)}</td></tr>` : ""}
+          ${text ? `<tr><td>${esc(text)}</td><td></td><td class="r">0,00</td><td class="r">0,00</td><td></td><td class="r">0,00</td>${ustTd}</tr>` : ""}
           ${aufteilen ? Object.entries(preise.ARTEN).map(([k, titel]) => {
             const teil = pos.filter((p) => p.art === k);
             if (!teil.length) return "";
-            return `<tr class="dok-block"><td colspan="7">${titel}</td></tr>
+            return `<tr class="dok-block"><td colspan="${spalten}">${titel}</td></tr>
               ${teil.map(zeile).join("")}
-              <tr class="dok-zwischen"><td colspan="5">Zwischensumme ${titel}</td><td class="r">${z2(summe[k])}</td><td></td></tr>
-              ${rabatt[k] ? `${nachlassZeile(k)}<tr class="dok-zwischen"><td colspan="5">Summe ${titel}</td><td class="r">${z2(summe[k] - rabatt[k])}</td><td></td></tr>` : ""}`;
+              <tr class="dok-zwischen"><td colspan="5">Zwischensumme ${titel}</td><td class="r">${z2(summe[k])}</td>${leerTd}</tr>
+              ${rabatt[k] ? `${nachlassZeile(k)}<tr class="dok-zwischen"><td colspan="5">Summe ${titel}</td><td class="r">${z2(summe[k] - rabatt[k])}</td>${leerTd}</tr>` : ""}`;
           }).join("") : pos.map(zeile).join("") + (rabatte ? `
-            <tr class="dok-zwischen"><td colspan="5">Zwischensumme</td><td class="r">${z2(waren)}</td><td></td></tr>
+            <tr class="dok-zwischen"><td colspan="5">Zwischensumme</td><td class="r">${z2(waren)}</td>${leerTd}</tr>
             ${Object.keys(preise.ARTEN).map(nachlassZeile).join("")}
-            <tr class="dok-zwischen"><td colspan="5">Summe nach Nachlass</td><td class="r">${z2(netto)}</td><td></td></tr>` : "")}
+            <tr class="dok-zwischen"><td colspan="5">Summe nach Nachlass</td><td class="r">${z2(netto)}</td>${leerTd}</tr>` : "")}
         </tbody>
       </table>
 
-      <footer class="dok-fuss">
+      ${istAngebot ? `<footer class="dok-fuss">
+        <table class="dok-summe">
+          ${rabatte ? `<tr><td>Summe Positionen</td><td class="r">${z2(waren)}</td></tr><tr><td>abzgl. Nachlass</td><td class="r">-${z2(rabatte)}</td></tr>` : ""}
+          <tr class="gesamt"><td>Angebotssumme</td><td class="r">${z2(netto)} €</td></tr>
+        </table>
+        ${f.fusstext ? `<p class="dok-fusstext">${esc(f.fusstext)}</p>` : ""}
+      </footer>` : `<footer class="dok-fuss">
         ${istAufstellung ? "" : `<div class="dok-raster bank">
           <div class="zelle hoch"><small>Zahlungsart</small><b>${esc(f.zahlungsart || "Überweisung")}</b></div>
           <div class="zelle"><small>Referenzbank</small><b>${esc(f.bank || "")}&nbsp;</b></div>
@@ -205,7 +216,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
         </div>
         ${satz === 0 && f.hinweis0 ? `<p class="dok-fusstext dok-hinweis0">${esc(f.hinweis0)}</p>` : ""}
         ${f.fusstext ? `<p class="dok-fusstext">${esc(f.fusstext)}</p>` : ""}
-      </footer>
+      </footer>`}
     </article>`;
 
   const form = $("#dok-form");
