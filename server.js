@@ -23,8 +23,10 @@ const APP_ORDNER = path.join(__dirname, "app");
 const DATEI = path.join(DATEN_ORDNER, "daten.json");
 const FOTO_ORDNER = path.join(DATEN_ORDNER, "fotos");
 const MAX_SICHERUNGEN = 30;
+const ki = require("./ki");
 
 fs.mkdirSync(FOTO_ORDNER, { recursive: true });
+ki.init(DATEN_ORDNER);
 const fotoDatei = (id) => path.join(FOTO_ORDNER, id + ".jpg");
 const ID_OK = /^[A-Za-z0-9]{8,64}$/;
 
@@ -145,6 +147,29 @@ const server = http.createServer(async (req, res) => {
         return antwort(res, 400, { fehler: String(e.message || e) });
       }
     }
+    // ---------- KI-Assistent ----------
+    if (url.pathname === "/api/ki/status") return antwort(res, 200, ki.status());
+    if (url.pathname === "/api/ki/schluessel" && req.method === "POST") {
+      try {
+        ki.schluesselSpeichern(JSON.parse((await body(req)).toString("utf8")).apiKey);
+        return antwort(res, 200, ki.status());
+      } catch (e) {
+        return antwort(res, 400, { fehler: e.message });
+      }
+    }
+    const kiAuftrag = { "/api/ki/plan": ki.planAuslesen, "/api/ki/angebot": ki.angebotAuslesen }[url.pathname];
+    if (kiAuftrag && req.method === "POST") {
+      try {
+        const daten = JSON.parse((await body(req)).toString("utf8"));
+        console.log(`${new Date().toLocaleTimeString("de-DE")}  KI-Auswertung gestartet (${url.pathname.split("/").pop()}, ${Math.round((daten.datei || "").length / 1365)} KB)`);
+        return antwort(res, 200, await kiAuftrag(daten));
+      } catch (e) {
+        if (e instanceof ki.KiFehler) return antwort(res, e.status, { fehler: e.message });
+        console.error("KI-Fehler:", e);
+        return antwort(res, 500, { fehler: "Unerwarteter Fehler bei der KI-Auswertung." });
+      }
+    }
+
     const foto = /^\/api\/foto\/([^/]+)$/.exec(url.pathname);
     if (foto) {
       const id = foto[1];
@@ -189,5 +214,7 @@ server.listen(PORT, "0.0.0.0", () => {
   for (const a of adressen) console.log(`  Im Heimnetz (Handy):  http://${a}:${PORT}`);
   console.log(`\n  Daten liegen in:      ${DATEN_ORDNER}`);
   console.log(PASSWORT ? "  Passwortschutz:       an" : "  Passwortschutz:       aus (optional: PASSWORT=... setzen)");
+  const k = ki.status();
+  console.log(`  KI-Assistent:         ${!k.paket ? "Paket fehlt (npm install)" : k.schluessel ? "bereit" : "kein API-Schlüssel (in der App unter ⚙ eintragen)"}`);
   console.log("\n  Fenster offen lassen. Beenden mit Strg+C.\n");
 });

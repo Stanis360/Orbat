@@ -36,6 +36,10 @@ Sobald ein Gerät den **kleinen Server auf deinem PC zu Hause** erreicht, gleich
   - Die Einleitungszeile (z.B. „Liefern und verlegen der Wand- und Bodenfliesen für das Bad“) stellst du pro Baustelle ein.
   - **MwSt. pro Baustelle**: Standard, 0 % (z.B. Firmen), 4 %, 5 %, 10 % oder 22 %. Bei 0 % erscheint automatisch dein **Hinweistext** aus den Firmendaten, z.B. der Vermerk zur Umkehr der Steuerschuldnerschaft. Den Wortlaut nimm vom Steuerberater.
   - Deine **Firmendaten** trägst du einmal unter ⚙ Einstellungen ein. Sie werden auf alle Geräte synchronisiert.
+- **KI-Assistent** (optional, braucht einen eigenen Anthropic-API-Schlüssel):
+  - **📐 Plan auslesen** (Reiter Maße): Foto oder PDF eines Grundrisses hochladen. Die KI liest je Raum **Bodenfläche, Umfang** und, wenn vorhanden, die **Raumhöhe** aus. Daraus werden die Maße **Boden**, **Wände** (Umfang × Höhe) und **Umfang** (für Sockel/Silikon).
+  - **📄 Lieferanten-Angebot einlesen** (Reiter Material): das PDF oder Foto eines Angebots, z.B. von Innerhofer, hochladen. Die Positionen kommen mit Menge, Einheit und deinem Nettopreis. Gefundene Artikel aus deiner Preisliste bekommen deinen Kundenpreis, alle anderen Einkauf + Aufschlag. Übernehmen lassen sie sich **einzeln** oder als **eine Position „Material laut …“**.
+  - Vor der Übernahme siehst du immer eine **Vorschau zum Prüfen und Ändern**.
 - **Bericht** pro Baustelle zum Drucken oder als PDF: Arbeitszeit und Material mit Kundenpreisen, Summe netto, MwSt. und brutto. Dazu kommen Maße, Grundrisse und auf Wunsch Fotos. Die Preise lassen sich ausblenden, z.B. für einen reinen Leistungsnachweis. Den MwSt.-Satz stellst du unter ⚙ ein (Standard 20 %).
 - **Export** aller Stunden und des Materials als CSV für Excel. Außerdem gibt es eine **Sicherung** als Datei, und der Server legt jeden Tag automatisch eine Sicherung an.
 
@@ -112,6 +116,19 @@ Das gleiche Passwort trägst du dann in der App unter **⚙ Einstellungen → Sy
 
 ---
 
+## KI-Assistent einrichten (optional)
+
+1. Auf **https://console.anthropic.com** ein Konto anlegen und unter **Billing** etwas Guthaben aufladen, z.B. 5 €. Das ist getrennt von einem Claude-Abo.
+2. Unter **API Keys → Create Key** einen Schlüssel erstellen und kopieren. Er beginnt mit `sk-ant-…`.
+3. In der App **⚙ Einstellungen → KI-Assistent**: den Schlüssel einfügen und auf **Speichern** tippen. Er wird **nur auf dem PC** gespeichert (`daten/ki.json`), nicht auf dem Handy und nicht beim Sync.
+4. Beim ersten Start nach dem Update installiert `start-windows.bat` automatisch das nötige Paket. Dafür braucht der PC einmal Internet.
+
+**Gut zu wissen:**
+- Die Auswertung läuft über den Server zu Hause, der PC muss also an und erreichbar sein.
+- Pläne und Angebote werden dafür an Anthropic geschickt.
+- Eine Auswertung dauert meist 20 Sekunden bis 2 Minuten und kostet je nach Umfang meist **wenige Cent**. Was du verbraucht hast, siehst du in der Anthropic Console.
+- Die KI kann sich verlesen. Prüf die Vorschau, vor allem bei Plänen ohne beschriftete Raumflächen. Die Vorschau zeigt, ob ein Wert **im Plan stand**, **berechnet** oder nur **geschätzt** wurde.
+
 ## Wie der Sync funktioniert
 
 - Jede Änderung wird **sofort auf dem Gerät** gespeichert.
@@ -146,6 +163,8 @@ app/js/grundriss.js  Grundriss-Editor (SVG)
 app/js/fotos.js      Fotos verkleinern, Vollbild-Ansicht
 app/js/preise.js     Preisliste, Stundensätze, Material + Bestellstatus, Bestellliste
 app/js/dokument.js   Angebot / Rechnung, Firmendaten
+app/js/ki.js         KI-Assistent: Plan auslesen, Lieferanten-Angebot einlesen (Vorschau + Übernahme)
+ki.js                KI-Auswertung auf dem Server (Claude, Anthropic-SDK), Schlüssel in daten/ki.json
 app/js/ui.js         Gemeinsame Hilfen (Formular-Dialog, Formatierung)
 app/sw.js            Service Worker (App offline verfügbar, nur über https/localhost)
 daten/               Datenbestand + tägliche Sicherungen (wird angelegt, nicht im Git)

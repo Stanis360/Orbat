@@ -4,7 +4,7 @@ import * as store from "./store.js";
 const GROSS = 1920;   // längste Seite der gespeicherten Fotos (Pixel)
 const KLEIN = 320;    // Vorschaubild (wird mit den Daten synchronisiert)
 
-async function bildLaden(datei) {
+export async function bildLaden(datei) {
   // createImageBitmap dreht Handyfotos automatisch richtig herum
   try { return await createImageBitmap(datei, { imageOrientation: "from-image" }); } catch {}
   const url = URL.createObjectURL(datei);
@@ -17,7 +17,7 @@ async function bildLaden(datei) {
   }
 }
 
-function skalieren(bild, max) {
+export function skalieren(bild, max) {
   const w0 = bild.width, h0 = bild.height;
   const f = Math.min(1, max / Math.max(w0, h0));
   const c = document.createElement("canvas");

@@ -175,6 +175,31 @@ h2 { display: flex; align-items: center; justify-content: space-between; gap: 8p
 .stepper { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--linie); background: var(--karte); font-size: 20px; cursor: pointer; flex-shrink: 0; }
 .auswahl-zeile .menge { width: 56px; min-height: 40px; text-align: center; font-size: 16px; border: 1px solid var(--linie); border-radius: 10px; background: var(--bg); color: var(--text); }
 
+/* ---------- KI-Assistent ---------- */
+.ki-warten { text-align: center; padding: 28px 20px 16px; }
+.kreisel { width: 44px; height: 44px; margin: 0 auto 14px; border-radius: 50%; border: 4px solid var(--linie); border-top-color: var(--akzent); animation: dreh 1s linear infinite; }
+@keyframes dreh { to { transform: rotate(360deg); } }
+.ki-vorschau h3 { margin-bottom: 4px; }
+.ki-optionen { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0; }
+.ki-optionen .feld.check { flex: 1 1 100%; min-height: 34px; }
+.ki-optionen .feld.check input[type=radio] { width: 20px; height: 20px; margin: 0; }
+.ki-tabelle { max-height: 46dvh; overflow-y: auto; border: 1px solid var(--linie); border-radius: 10px; padding: 4px 8px; margin: 8px 0; }
+.ki-zeile { display: grid; grid-template-columns: 26px minmax(0, 1fr) 72px 72px 60px; gap: 6px; align-items: center; padding: 6px 0; border-top: 1px solid var(--linie); }
+.ki-zeile.ki-kopf { border-top: 0; font-size: 12px; color: var(--leise); padding: 2px 0; }
+.ki-tabelle.angebot .ki-zeile { grid-template-columns: 26px minmax(0, 1fr) 62px 54px 70px 70px; }
+.ki-zeile input:not([type=checkbox]) { width: 100%; min-width: 0; min-height: 38px; padding: 4px 6px; font-size: 15px; border: 1px solid var(--linie); border-radius: 8px; background: var(--bg); color: var(--text); }
+.ki-zeile input[type=checkbox] { width: 20px; height: 20px; margin: 0; }
+.ki-zeile small { grid-column: 2 / -1; font-size: 12px; color: var(--leise); margin-top: -2px; }
+.ki-quelle.gut { color: var(--gruen); }
+.ki-quelle.mittel { color: var(--blau); }
+.ki-quelle.unsicher { color: var(--orange); }
+@media (max-width: 600px) {
+  .ki-tabelle.angebot .ki-zeile { grid-template-columns: 26px repeat(4, minmax(0, 1fr)); }
+  .ki-tabelle.angebot .ki-zeile [name=name] { grid-column: 2 / -1; }
+  .ki-tabelle.angebot .ki-zeile [name=menge] { grid-column: 2; }
+  .ki-tabelle.angebot .ki-zeile.ki-kopf { display: none; }
+}
+
 /* ---------- Fotos ---------- */
 .knopfreihe.oben { margin: 0 0 6px; }
 .knopfreihe.oben .btn { flex: 1; }

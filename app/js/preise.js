@@ -7,8 +7,10 @@ export const MSTATUS = { zu_bestellen: "Zu bestellen", bestellt: "Bestellt", vor
 const NAECHSTER = { zu_bestellen: "bestellt", bestellt: "vorhanden", vorhanden: "zu_bestellen" };
 
 let neuZeichnen = () => {};
-export function init({ zeigen }) {
+let angebotEinlesen = null;
+export function init({ zeigen, angebotEinlesen: einlesen }) {
   neuZeichnen = zeigen;
+  angebotEinlesen = einlesen;
   // Früher gab es nur einen Stundensatz in den Einstellungen -> als Stundensatz übernehmen
   const alt = zahl(store.getMeta("stundensatz", ""));
   if (alt && !saetze().length) store.speichern({ typ: "satz", name: "Standard", preis: String(alt), standard: "1" });
@@ -82,6 +84,7 @@ export function tabMaterial(b, ziel) {
     <div class="knopfreihe oben">
       <button class="btn primaer" id="auswahl">📋 Aus Preisliste wählen</button>
       <button class="btn" id="frei">＋ Freie Eingabe</button>
+      <button class="btn" id="ki-angebot">📄 Lieferanten-Angebot einlesen (KI)</button>
     </div>
     <div class="filter">
       ${[["alle", "Alle", alle.length], ...Object.entries(MSTATUS).map(([k, l]) => [k, l, anzahl(k)])]
@@ -92,6 +95,7 @@ export function tabMaterial(b, ziel) {
   verknuepfen(ziel, b);
   $("#auswahl").onclick = () => auswahlDialog(b);
   $("#frei").onclick = () => materialBearbeiten(b);
+  $("#ki-angebot").onclick = () => angebotEinlesen?.(b);
 }
 
 function materialZeile(m, mitBaustelle) {

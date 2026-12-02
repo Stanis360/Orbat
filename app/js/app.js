@@ -4,6 +4,7 @@ import { editor, vorschauSvg } from "./grundriss.js";
 import * as fotos from "./fotos.js";
 import * as preise from "./preise.js";
 import * as dokument from "./dokument.js";
+import * as ki from "./ki.js";
 import { $, esc, zahl, fmt, euro, heute, datum, nachDatum, formular, herunterladen, dialog } from "./ui.js";
 
 const inhalt = $("#inhalt");
@@ -16,6 +17,13 @@ const { summen } = preise;
 function massWerte(m) {
   const l = zahl(m.laenge), b = zahl(m.breite), h = zahl(m.hoehe), n = zahl(m.anzahl) || 1;
   const teile = [];
+  // Fläche direkt eingetragen (z.B. aus dem Plan) statt Länge × Breite
+  const f = zahl(m.flaeche);
+  if (f != null && (l == null || b == null)) {
+    teile.push(`${fmt(f * n)} m²`);
+    if (h != null) teile.push(`${fmt(f * h * n)} m³`);
+    return teile.join(" · ");
+  }
   if (l != null && b != null) teile.push(`${fmt(l * b * n)} m²`);
   if (l != null && b != null && h != null) teile.push(`${fmt(l * b * h * n)} m³`);
   if (l != null && b == null && h != null) teile.push(`${fmt(l * h * n)} m²`);
@@ -25,6 +33,7 @@ function massWerte(m) {
 
 function massText(m) {
   const n = zahl(m.anzahl) || 1;
+  if (zahl(m.flaeche) != null && (zahl(m.laenge) == null || zahl(m.breite) == null)) return (n > 1 ? `${fmt(n)} × ` : "") + `Fläche ${fmt(zahl(m.flaeche))} m²`;
   const d = [m.laenge, m.breite, m.hoehe].map(zahl).filter((x) => x != null).map((x) => fmt(x, 3)).join(" × ");
   return (n > 1 ? `${fmt(n)} × ` : "") + (d ? d + " m" : "");
 }
@@ -185,7 +194,8 @@ function tabMasse(b, ziel) {
   const gruppen = new Map();
   for (const m of masse) { const k = m.bereich || "Allgemein"; if (!gruppen.has(k)) gruppen.set(k, []); gruppen.get(k).push(m); }
   ziel.innerHTML = `
-    <p class="leise klein">Maße in Metern. Fläche (L×B) und Volumen (L×B×H) werden automatisch berechnet.</p>
+    <div class="knopfreihe oben"><button class="btn" id="ki-plan">📐 Plan auslesen (KI)</button></div>
+    <p class="leise klein">Maße in Metern. Fläche (L×B) und Volumen (L×B×H) werden automatisch berechnet. Aus einem Plan (Foto oder PDF) kann der KI-Assistent Boden, Wände und Umfang je Raum auslesen.</p>
     ${[...gruppen].map(([g, liste]) => `
       <h2>${esc(g)}</h2>
       <div class="liste">${liste.map((m) => `
@@ -197,6 +207,7 @@ function tabMasse(b, ziel) {
     <button class="fab" id="neu" aria-label="Neues Maß">＋</button>`;
   ziel.querySelectorAll("[data-id]").forEach((el) => (el.onclick = () => massBearbeiten(b, store.get(el.dataset.id))));
   $("#neu").onclick = () => massBearbeiten(b);
+  $("#ki-plan").onclick = () => ki.planAuslesen(b);
 }
 
 async function massBearbeiten(b, m) {
@@ -212,6 +223,7 @@ async function massBearbeiten(b, m) {
       { n: "breite", l: "Breite (m)", typ: "zahl", halb: true },
       { n: "hoehe", l: "Höhe (m)", typ: "zahl", halb: true },
       { n: "anzahl", l: "Anzahl", typ: "zahl", halb: true, standard: "1" },
+      { n: "flaeche", l: "oder Fläche direkt (m²) – statt Länge × Breite", typ: "zahl" },
       { n: "notiz", l: "Notiz" },
     ],
   });
@@ -463,6 +475,16 @@ function ansichtEinstellungen() {
       <div class="knopfreihe"><button class="btn" type="submit">Speichern</button></div>
     </form>
 
+    <h2>KI-Assistent (Plan auslesen, Angebote einlesen)</h2>
+    <form class="karte form" id="ki-form">
+      <p class="klein" id="ki-status">Status wird geprüft …</p>
+      <p class="leise klein">Der KI-Assistent nutzt Claude von Anthropic und läuft über deinen Server zu Hause. Dafür brauchst du einen eigenen
+        <b>API-Schlüssel</b>: auf <b>console.anthropic.com</b> registrieren, Guthaben aufladen, unter „API Keys“ einen Schlüssel erstellen und hier einfügen.
+        Kosten je Auswertung meist wenige Cent. Pläne und Angebote werden dafür an Anthropic geschickt.</p>
+      <label class="feld"><span>API-Schlüssel (sk-ant-…)</span><input name="apiKey" type="password" autocomplete="off" placeholder="wird nur auf dem PC gespeichert"></label>
+      <div class="knopfreihe"><button class="btn" type="submit">Schlüssel speichern</button></div>
+    </form>
+
     <h2>Firmendaten (für Angebot &amp; Rechnung)</h2>
     ${dokument.firmaFormular()}
 
@@ -487,6 +509,22 @@ function ansichtEinstellungen() {
     ansichtEinstellungen();
   };
   dokument.firmaVerknuepfen();
+  const kiText = (st) => !st ? "⚪ Server nicht erreichbar – der Status kann nur geprüft werden, wenn der PC erreichbar ist."
+    : !st.paket ? "🟠 Auf dem PC fehlt das KI-Paket – Server einmal mit start-windows.bat neu starten (mit Internet)."
+    : st.schluessel ? "🟢 Bereit" : "🟠 Noch kein API-Schlüssel hinterlegt";
+  ki.status().then((st) => { const el = $("#ki-status"); if (el) el.textContent = kiText(st); });
+  $("#ki-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const knopf = e.target.querySelector("button");
+    try {
+      const st = await ki.schluesselSpeichern(e.target.apiKey.value);
+      e.target.apiKey.value = "";
+      $("#ki-status").textContent = kiText(st);
+      knopf.textContent = "✓ Gespeichert";
+    } catch (err) {
+      alert(err.message === "Failed to fetch" ? "Der Server ist nicht erreichbar." : err.message);
+    }
+  };
   $("#allg-form").onsubmit = async (e) => {
     e.preventDefault();
     await store.setMeta("name", e.target.name.value.trim());
@@ -563,7 +601,8 @@ dialog.addEventListener("close", () => { if (neuZeichnenAusstehend && !aktueller
     inhalt.innerHTML = `<div class="leer">Der Gerätespeicher ist nicht verfügbar (privater Modus?).<br><small>${esc(e.message)}</small></div>`;
     return;
   }
-  preise.init({ zeigen });
+  preise.init({ zeigen, angebotEinlesen: ki.angebotEinlesen });
+  ki.init({ zeigen });
   zeigen();
   sync.starten();
   if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});

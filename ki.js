@@ -1,0 +1,200 @@
+// =====================================================================
+//  KI-Auswertung (Claude) für Pläne und Lieferanten-Angebote.
+//  Läuft auf dem Server zu Hause; der API-Schlüssel verlässt den PC nicht
+//  (außer zu Anthropic). Ohne Schlüssel oder ohne installiertes Paket ist
+//  die Funktion einfach aus – der restliche Server läuft normal weiter.
+// =====================================================================
+"use strict";
+const fs = require("fs");
+const path = require("path");
+
+const MODELL = "claude-opus-5-5";
+let Anthropic = null;
+try {
+  Anthropic = require("@anthropic-ai/sdk");
+  Anthropic = Anthropic.default || Anthropic;
+} catch {
+  // Paket noch nicht installiert (npm install) – KI bleibt aus
+}
+
+let schluesselDatei = null;
+function init(datenOrdner) {
+  schluesselDatei = path.join(datenOrdner, "ki.json");
+}
+
+function schluessel() {
+  if (process.env.ANTHROPIC_API_KEY) return process.env.ANTHROPIC_API_KEY;
+  try {
+    return JSON.parse(fs.readFileSync(schluesselDatei, "utf8")).apiKey || "";
+  } catch {
+    return "";
+  }
+}
+
+function status() {
+  return { paket: !!Anthropic, schluessel: !!schluessel(), modell: MODELL };
+}
+
+function schluesselSpeichern(apiKey) {
+  apiKey = String(apiKey || "").trim();
+  if (apiKey && !/^sk-ant-[\w-]{20,}$/.test(apiKey)) throw new Error("Das sieht nicht wie ein Anthropic-API-Schlüssel aus (beginnt mit sk-ant-…).");
+  fs.writeFileSync(schluesselDatei, JSON.stringify({ apiKey }), { mode: 0o600 });
+}
+
+// ---------- Schemas für die Antworten ----------
+const zahlOderNull = { anyOf: [{ type: "number" }, { type: "null" }] };
+const textOderNull = { anyOf: [{ type: "string" }, { type: "null" }] };
+
+const PLAN_SCHEMA = {
+  type: "object",
+  properties: {
+    massstab: textOderNull,
+    raeume: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          flaeche_m2: zahlOderNull,
+          umfang_m: zahlOderNull,
+          laenge_m: zahlOderNull,
+          breite_m: zahlOderNull,
+          hoehe_m: zahlOderNull,
+          quelle: { type: "string", enum: ["beschriftet", "berechnet", "geschaetzt"] },
+          hinweis: textOderNull,
+        },
+        required: ["name", "flaeche_m2", "umfang_m", "laenge_m", "breite_m", "hoehe_m", "quelle", "hinweis"],
+        additionalProperties: false,
+      },
+    },
+    hinweise: textOderNull,
+  },
+  required: ["massstab", "raeume", "hinweise"],
+  additionalProperties: false,
+};
+
+const ANGEBOT_SCHEMA = {
+  type: "object",
+  properties: {
+    lieferant: textOderNull,
+    angebotsnummer: textOderNull,
+    datum: textOderNull,
+    positionen: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          bezeichnung: { type: "string" },
+          artikelnummer: textOderNull,
+          menge: { type: "number" },
+          einheit: { type: "string" },
+          einzelpreis_netto: zahlOderNull,
+          rabatt_prozent: zahlOderNull,
+          gesamt_netto: zahlOderNull,
+        },
+        required: ["bezeichnung", "artikelnummer", "menge", "einheit", "einzelpreis_netto", "rabatt_prozent", "gesamt_netto"],
+        additionalProperties: false,
+      },
+    },
+    summe_netto: zahlOderNull,
+    hinweise: textOderNull,
+  },
+  required: ["lieferant", "angebotsnummer", "datum", "positionen", "summe_netto", "hinweise"],
+  additionalProperties: false,
+};
+
+const PLAN_ANWEISUNG = `Du liest Bau- und Grundrisspläne für einen Fliesenleger aus. Ermittle für jeden Raum im Plan:
+- Bodenfläche in m², Umfang in m (Wandlänge rundum, für Sockel, Silikonfugen und Wandflächen), wenn eindeutig auch Länge und Breite in m, und die Raumhöhe in m, falls sie im Plan steht (z.B. "H=2,50", "h 2,60").
+Vorgehen und Regeln:
+- Nimm zuerst Werte, die im Plan beim Raum stehen (Raumstempel wie "Bad 6,45 m²", "F=", "U=", "P=", italienisch "S=", "sup.", "perim."). Dann quelle = "beschriftet".
+- Sonst berechne aus Maßketten bzw. Bemaßung (Achtung: cm/m beachten, Rohbau- vs. Fertigmaße). Dann quelle = "berechnet".
+- Nur wenn es weder Beschriftung noch Maße gibt und ein Maßstab vorhanden ist, schätze grob und setze quelle = "geschaetzt".
+- Erfinde nichts. Was du nicht lesen oder ableiten kannst, ist null. Schreibe Unsicherheiten kurz in "hinweis".
+- Räume ohne Fläche (z.B. Schächte) weglassen. Raumnamen so übernehmen, wie sie im Plan stehen (Sprache beibehalten).
+- Antworte auf Deutsch, Zahlen als Dezimalzahlen (Punkt), ohne Einheiten im Zahlenfeld.`;
+
+const ANGEBOT_ANWEISUNG = `Du liest Angebote, Lieferscheine und Rechnungen von Baustofflieferanten (z.B. Fliesen, Kleber, Abdichtung) für einen Fliesenleger aus.
+Gib jede Warenposition einzeln zurück:
+- bezeichnung: kurze, verständliche Artikelbezeichnung (Format/Farbe/Größe behalten, Marketingtext weglassen).
+- artikelnummer: Artikel-/Kodex-Nummer des Lieferanten, falls vorhanden.
+- menge und einheit (Stk, m², lfm, Sack, Eimer, Karton, Palette, kg …) wie im Dokument.
+- einzelpreis_netto: Preis je Einheit OHNE MwSt. und NACH Abzug von Rabatten. Steht nur ein Listenpreis mit Rabatt da, rechne ihn aus. rabatt_prozent: der angewendete Rabatt, sonst null.
+- gesamt_netto: Positionsbetrag ohne MwSt.
+- Transport, Fracht, Palettenpfand und ähnliche Kosten als eigene Position aufnehmen. Zwischensummen, MwSt.-Zeilen und Überträge NICHT als Position.
+- lieferant, angebotsnummer, datum (TT.MM.JJJJ) und summe_netto (Gesamtsumme ohne MwSt.) aus dem Kopf bzw. Fuß des Dokuments.
+- Erfinde nichts; was fehlt, ist null. Auffälligkeiten (z.B. unleserlich, Preise inkl. MwSt.) kurz in "hinweise".
+Antworte auf Deutsch, Zahlen als Dezimalzahlen (Punkt).`;
+
+class KiFehler extends Error {
+  constructor(text, status = 400) { super(text); this.status = status; }
+}
+
+function inhaltsBlock(datei, mime) {
+  if (mime === "application/pdf") {
+    return { type: "document", source: { type: "base64", media_type: "application/pdf", data: datei } };
+  }
+  if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mime)) {
+    throw new KiFehler("Dateiformat wird nicht unterstützt. Bitte ein Foto (JPG/PNG) oder ein PDF verwenden.");
+  }
+  return { type: "image", source: { type: "base64", media_type: mime, data: datei } };
+}
+
+async function auswerten({ datei, mime, anweisung, schema, frage, effort }) {
+  if (!Anthropic) throw new KiFehler("Das KI-Paket ist noch nicht installiert. Den Server einmal mit start-windows.bat neu starten (mit Internet).", 503);
+  const apiKey = schluessel();
+  if (!apiKey) throw new KiFehler("Es ist noch kein API-Schlüssel hinterlegt (⚙ Einstellungen → KI-Assistent).", 503);
+  if (!datei || typeof datei !== "string") throw new KiFehler("Keine Datei erhalten.");
+  if (datei.length > 30 * 1024 * 1024) throw new KiFehler("Die Datei ist zu groß (max. ca. 20 MB).");
+
+  const client = new Anthropic({ apiKey, timeout: 5 * 60 * 1000 });
+  try {
+    const stream = client.beta.messages.stream({
+      model: MODELL,
+      max_tokens: 32000,
+      // Bei einer Ablehnung durch die Sicherheitsfilter automatisch ein anderes Modell versuchen
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      output_config: { effort, format: { type: "json_schema", schema } },
+      system: anweisung,
+      messages: [{ role: "user", content: [inhaltsBlock(datei, mime), { type: "text", text: frage }] }],
+    });
+    const antwort = await stream.finalMessage();
+    if (antwort.stop_reason === "refusal") throw new KiFehler("Die KI hat die Auswertung abgelehnt. Bitte ein anderes Dokument versuchen.", 422);
+    if (antwort.stop_reason === "max_tokens") throw new KiFehler("Das Dokument ist zu umfangreich. Bitte in kleineren Teilen hochladen.", 422);
+    const text = antwort.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+    let daten;
+    try {
+      daten = JSON.parse(text);
+    } catch {
+      throw new KiFehler("Die Antwort der KI war unvollständig. Bitte noch einmal versuchen.", 502);
+    }
+    const u = antwort.usage || {};
+    console.log(`${new Date().toLocaleTimeString("de-DE")}  KI-Auswertung fertig (${u.input_tokens || 0} + ${u.output_tokens || 0} Tokens)`);
+    return daten;
+  } catch (e) {
+    if (e instanceof KiFehler) throw e;
+    if (e instanceof Anthropic.AuthenticationError) throw new KiFehler("Der API-Schlüssel ist ungültig.", 401);
+    if (e instanceof Anthropic.PermissionDeniedError) throw new KiFehler("Der API-Schlüssel hat keine Berechtigung (Guthaben/Abrechnung in der Anthropic Console prüfen).", 403);
+    if (e instanceof Anthropic.RateLimitError) throw new KiFehler("Gerade zu viele Anfragen – bitte in einer Minute noch einmal.", 429);
+    if (e instanceof Anthropic.BadRequestError) throw new KiFehler("Die Datei konnte nicht verarbeitet werden: " + e.message, 400);
+    if (e instanceof Anthropic.APIConnectionError) throw new KiFehler("Keine Verbindung zu Anthropic – hat der PC Internet?", 502);
+    if (e instanceof Anthropic.APIError) throw new KiFehler(`Fehler bei Anthropic (${e.status}). Bitte später noch einmal.`, 502);
+    throw e;
+  }
+}
+
+function planAuslesen({ datei, mime, hinweis }) {
+  return auswerten({
+    datei, mime, schema: PLAN_SCHEMA, anweisung: PLAN_ANWEISUNG, effort: "high",
+    frage: "Lies alle Räume aus diesem Plan aus." + (hinweis ? `\nZusätzlicher Hinweis vom Benutzer: ${hinweis}` : ""),
+  });
+}
+
+function angebotAuslesen({ datei, mime }) {
+  return auswerten({
+    datei, mime, schema: ANGEBOT_SCHEMA, anweisung: ANGEBOT_ANWEISUNG, effort: "medium",
+    frage: "Lies alle Positionen aus diesem Dokument aus.",
+  });
+}
+
+module.exports = { init, status, schluesselSpeichern, planAuslesen, angebotAuslesen, KiFehler };

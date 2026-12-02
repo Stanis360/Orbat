@@ -1,0 +1,11 @@
+{
+  "name": "baustellen-app",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Baustellen-App mit Sync-Server fürs Heimnetz",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.16.0"
+  }
+}

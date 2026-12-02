@@ -22,7 +22,7 @@ export function serverAdresse() {
   return location.protocol.startsWith("http") ? location.origin : "";
 }
 
-async function roh(pfad, optionen = {}, ms = 60000) {
+export async function roh(pfad, optionen = {}, ms = 60000) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
   try {
