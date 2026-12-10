@@ -70,9 +70,11 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   const satz = preise.mwst(b);
   // Angebot: ohne MwSt.-Angaben, Kundendaten-Zeile und Bankbereich
   const istAngebot = art === "angebot";
-  const ustTd = istAngebot ? "" : `<td class="r">${fmt(satz)}</td>`;
-  const leerTd = istAngebot ? "" : "<td></td>";
-  const spalten = istAngebot ? 6 : 7;
+  // USt.-Spalte und Kundendaten-Zeile nur auf der Rechnung (nicht bei Angebot und Aufstellung)
+  const ohneUst = art !== "rechnung";
+  const ustTd = ohneUst ? "" : `<td class="r">${fmt(satz)}</td>`;
+  const leerTd = ohneUst ? "" : "<td></td>";
+  const spalten = ohneUst ? 6 : 7;
   const zusammen = store.getMeta("stundenZusammen", false);
   const aufteilen = store.getMeta("aufteilen", true);
   // Positionen ohne Kundenpreis (z.B. Verbrauchsmaterial wie Silikon-Tuben) kommen nicht aufs Dokument
@@ -114,8 +116,8 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
       ${ohnePreis.length ? `<p class="hinweisbox">Nicht aufgeführt, weil ohne Kundenpreis: ${ohnePreis.map((p) => esc(p.text)).join(", ")}. Falls das verrechnet werden soll, bitte den Kundenpreis nachtragen.</p>` : ""}
       <form class="karte form" id="dok-form">
         <div class="felder">
-          <label class="feld halb"><span>${istAufstellung ? "Rechnungs-Nr. (wie in SuperBill)" : "Nummer"}</span><input name="nr" value="${esc(nummer)}"></label>
-          <label class="feld halb"><span>${istAufstellung ? "Rechnungsdatum" : "Datum"}</span><input name="datum" type="date" value="${esc(dokDatum)}"></label>
+          <label class="feld halb"><span>${istAufstellung ? "Rechnungs-Nr. (nur für den SuperBill-Satz)" : "Nummer"}</span><input name="nr" value="${esc(nummer)}"></label>
+          <label class="feld halb"><span>Datum</span><input name="datum" type="date" value="${esc(dokDatum)}"></label>
           <label class="feld"><span>Einleitung (erste Zeile, z.B. „Liefern und verlegen der Wand- und Bodenfliesen für das Bad“)</span><input name="text" value="${esc(text)}"></label>
           <label class="feld halb" ${istAngebot ? "hidden" : ""}><span>MwSt.</span><select name="mwst">${mwstOptionen(b.mwst || "").map(([k, l]) => `<option value="${esc(k)}" ${k === (b.mwst || "") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
           <label class="feld halb"><span>Nachlass Material %</span><input name="nachlassMaterial" inputmode="decimal" value="${esc(b.nachlassMaterial || "")}" placeholder="0"></label>
@@ -151,15 +153,15 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
       </header>
 
       <div class="dok-raster dokkopf">
-        <div class="dok-titel">${ARTEN[art]}${istAufstellung ? `<small>Anlage zur Rechnung Nr. ${esc(nummer)} vom ${datumText}</small>` : ""}</div>
-        <div class="zelle"><small>${istAufstellung ? "Rechnungsdatum" : "Datum"}</small><b>${datumText}</b></div>
-        <div class="zelle"><small>${istAufstellung ? "Zu Rechnung Nr." : "Nummer"}</small><b>${esc(nummer)}</b></div>
+        <div class="dok-titel">${ARTEN[art]}</div>
+        <div class="zelle" ${istAufstellung ? 'style="grid-column: span 2"' : ""}><small>Datum</small><b>${datumText}</b></div>
+        ${istAufstellung ? "" : `<div class="zelle"><small>Nummer</small><b>${esc(nummer)}</b></div>`}
       </div>
       <div class="dok-raster zwei">
         <div class="zelle hoch"><small>Adresse</small><b>${esc(b.adresse || "")}&nbsp;</b></div>
         <div class="zelle hoch"><small>Empfänger</small><b>${esc(b.kunde || "")}&nbsp;</b></div>
       </div>
-      ${istAngebot ? "" : `      <div class="dok-raster vier">
+      ${ohneUst ? "" : `      <div class="dok-raster vier">
         <div class="zelle"><small>Kundennr.</small><b>${esc(b.kundennr || "")}&nbsp;</b></div>
         <div class="zelle"><small>Währung</small><b>EUR</b></div>
         <div class="zelle"><small>USt.-ID</small><b>${esc(b.kundeUstId || "")}&nbsp;</b></div>
@@ -167,7 +169,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
       </div>`}
 
       <table class="dok-pos">
-        <thead><tr><th>Beschreibung</th><th>ME</th><th class="r">Menge</th><th class="r">Einzelpreis</th><th class="r">Rabatt</th><th class="r">Betrag</th>${istAngebot ? "" : `<th class="r">USt.</th>`}</tr></thead>
+        <thead><tr><th>Beschreibung</th><th>ME</th><th class="r">Menge</th><th class="r">Einzelpreis</th><th class="r">Rabatt</th><th class="r">Betrag</th>${ohneUst ? "" : `<th class="r">USt.</th>`}</tr></thead>
         <tbody>
           ${text ? `<tr><td>${esc(text)}</td><td></td><td class="r">0,00</td><td class="r">0,00</td><td></td><td class="r">0,00</td>${ustTd}</tr>` : ""}
           ${aufteilen ? Object.entries(preise.ARTEN).map(([k, titel]) => {
