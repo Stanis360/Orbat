@@ -23,6 +23,17 @@ const INTERVALL = 5 * 60 * 1000;           // alle 5 Minuten
 const MAX_ANHAENGE = 8;
 const MAX_KI_BILD = 4.5 * 1024 * 1024;     // größere Fotos werden gespeichert, aber nicht ausgewertet
 const MAX_KI_PDF = 20 * 1024 * 1024;
+const STANDARD_LIEFERANTEN = ["Innerhofer", "Bauexpert"];
+
+const norm = (s) => String(s || "").toLowerCase().replace(/[^a-zäöüß0-9]/g, "");
+function lieferanten(k) {
+  return (Array.isArray(k.lieferanten) ? k.lieferanten : STANDARD_LIEFERANTEN).map((x) => String(x).trim()).filter(Boolean);
+}
+// Passt ein Name/Absender zu einem der Lieferanten (oder zur eigenen Firma)?
+function istFremd(text, namen) {
+  const t = norm(text);
+  return !!t && namen.some((n) => { const x = norm(n); return x.length >= 4 && (t.includes(x) || (t.length >= 6 && x.includes(t))); });
+}
 
 let konfigDatei, dateiOrdner, api;
 let laeuft = false;
@@ -64,7 +75,7 @@ function verlauf(k, eintrag) {
 function status() {
   const k = konfig();
   return {
-    paket: !!(ImapFlow && simpleParser), aktiv: !!k.aktiv, email: k.email || "", hatPasswort: !!k.passwort,
+    paket: !!(ImapFlow && simpleParser), aktiv: !!k.aktiv, email: k.email || "", hatPasswort: !!k.passwort, lieferanten: lieferanten(k),
     laeuft, letzterAbruf, fehler: letzterFehler, verlauf: (k.verlauf || []).slice(0, 10),
   };
 }
@@ -81,12 +92,13 @@ function verbindung(k) {
 
 // Einstellungen speichern und die Verbindung gleich testen.
 // Beim Einschalten werden nur NEUE Mails verarbeitet (optional: die letzten X Tage einmal mit).
-async function einstellungen({ email, passwort, aktiv, tage }) {
+async function einstellungen({ email, passwort, aktiv, tage, lieferanten: liste }) {
   if (!ImapFlow) throw new Error("Auf dem PC fehlen noch die Pakete für den E-Mail-Eingang. Server einmal mit start-windows.bat neu starten (mit Internet).");
   const k = konfig();
   k.email = String(email || k.email || "").trim();
   if (passwort) k.passwort = String(passwort).replace(/\s+/g, "");
   k.aktiv = !!aktiv;
+  if (Array.isArray(liste)) k.lieferanten = liste.map((x) => String(x).trim()).filter(Boolean);
   if (k.aktiv) {
     if (!k.email || !k.passwort) throw new Error("Bitte Gmail-Adresse und App-Passwort eintragen.");
     const c = verbindung(k);
@@ -197,10 +209,16 @@ async function verarbeiten(source, k) {
   const datum = mail.date ? new Date(mail.date) : new Date();
   const fuerKi = anhaenge.filter((a) => a.size <= (a.mime === "application/pdf" ? MAX_KI_PDF : MAX_KI_BILD));
 
+  // Kommt die Mail von einem Lieferanten? Dann ist der Kunde der im Dokument genannte Endkunde.
+  const eigeneFirma = api.alle().find((r) => r.id === "firma")?.name || "";
+  const absender = [von.name, von.address].filter(Boolean).join(" ");
+  const lieferant = lieferanten(k).find((l) => istFremd(absender, [l])) || null;
+
   let einordnung;
   try {
     einordnung = await ki.mailEinordnen({
-      betreff, von: [von.name, von.address].filter(Boolean).join(" "), datum: datum.toLocaleDateString("de-DE"),
+      lieferant, eigeneFirma,
+      betreff, von: absender, datum: datum.toLocaleDateString("de-DE"),
       text: (mail.text || "").slice(0, 20000),
       anhaenge: fuerKi.map((a) => ({ name: a.filename || "Anhang", mime: a.mime, datei: a.content.toString("base64") })),
     });
@@ -215,21 +233,30 @@ async function verarbeiten(source, k) {
     return true;
   }
 
-  // Baustelle finden (gleicher Kunde, noch nicht fertig) oder neu anlegen
-  const norm = (s) => String(s || "").toLowerCase().replace(/[^a-zäöüß0-9]/g, "");
-  const kn = norm(einordnung.kunde_name);
+  // Lieferanten und die eigene Firma sind nie der Kunde – auch wenn die KI sie so eingetragen hat
+  const fremd = [...lieferanten(k), einordnung.lieferant, eigeneFirma].filter(Boolean);
+  const vomLieferanten = !!(lieferant || einordnung.lieferant);
+  let kunde = einordnung.kunde_name && !istFremd(einordnung.kunde_name, fremd) ? einordnung.kunde_name : "";
+  if (!kunde && !vomLieferanten && von.name && !istFremd(absender, fremd)) kunde = von.name;
+  const lieferantName = lieferant || einordnung.lieferant || "";
+
+  // Baustelle desselben Kunden finden (noch nicht fertig, keine Lieferanten-„Baustelle“) oder neu anlegen
+  const kn = norm(kunde);
   let b = kn.length >= 4 && api.alle().find((r) => r.typ === "baustelle" && !r.deleted && r.status !== "fertig" &&
-    norm(r.kunde) && (norm(r.kunde) === kn || (Math.min(norm(r.kunde).length, kn.length) >= 6 && (norm(r.kunde).includes(kn) || kn.includes(norm(r.kunde))))));
+    norm(r.kunde) && !istFremd(r.kunde, fremd) &&
+    (norm(r.kunde) === kn || (Math.min(norm(r.kunde).length, kn.length) >= 6 && (norm(r.kunde).includes(kn) || kn.includes(norm(r.kunde))))));
   const kopf = `📧 E-Mail vom ${datum.toLocaleDateString("de-DE")} von ${von.name || von.address || "?"}: ${betreff}`;
-  const notiz = [kopf, einordnung.zusammenfassung].filter(Boolean).join("\n");
+  const notiz = [kopf, einordnung.zusammenfassung, !kunde && "⚠ Kunde im Dokument nicht erkannt – bitte unter ✎ Bearbeiten eintragen."].filter(Boolean).join("\n");
+  const titelOk = einordnung.titel && !istFremd(einordnung.titel.replace(/^(angebot|offerta|preventivo)\s*/i, ""), fremd);
   if (b) {
     b = api.aendern(b.id, { notiz: [b.notiz, notiz].filter(Boolean).join("\n\n") });
   } else {
     b = api.neuerDatensatz({
       typ: "baustelle", status: "geplant", quelle: "email",
-      name: einordnung.titel || einordnung.kunde_name || betreff,
-      kunde: einordnung.kunde_name || von.name || "", adresse: einordnung.kunde_adresse || "",
-      telefon: einordnung.kunde_telefon || "", email: einordnung.kunde_email || von.address || "", notiz,
+      name: (titelOk && einordnung.titel) || kunde || (lieferantName ? `Angebot ${lieferantName} vom ${datum.toLocaleDateString("de-DE")}` : betreff),
+      kunde, adresse: einordnung.kunde_adresse || "", telefon: kunde ? einordnung.kunde_telefon || "" : "",
+      email: einordnung.kunde_email && !istFremd(einordnung.kunde_email, fremd) ? einordnung.kunde_email : (!vomLieferanten && kunde ? von.address || "" : ""),
+      notiz,
     });
   }
 

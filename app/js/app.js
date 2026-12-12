@@ -520,6 +520,7 @@ function ansichtEinstellungen() {
         <label class="feld check halb"><input type="checkbox" name="aktiv"><span>E-Mail-Eingang an</span></label>
         <label class="feld halb"><span>Beim Einschalten auch ältere Mails</span><select name="tage"><option value="0">nur neue</option><option value="3">letzte 3 Tage</option><option value="7">letzte 7 Tage</option><option value="14">letzte 14 Tage</option></select></label>
       </div>
+      <label class="feld"><span>Lieferanten (je Zeile einer) – bei Mails von ihnen wird der Endkunde aus dem Dokument genommen, nie der Lieferant</span><textarea name="lieferanten" rows="3" placeholder="Innerhofer&#10;Bauexpert"></textarea></label>
       <div class="knopfreihe"><button class="btn" type="submit">Speichern &amp; testen</button><button class="btn" type="button" id="mail-jetzt">Jetzt prüfen</button></div>
       <div id="mail-verlauf"></div>
     </form>
@@ -572,6 +573,7 @@ function ansichtEinstellungen() {
       : `🟢 An – ${m.email}${m.letzterAbruf ? ", zuletzt geprüft " + new Date(m.letzterAbruf).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : ""}${m.laeuft ? " (prüft gerade …)" : ""}`;
     if (m) {
       if (!form.email.value) form.email.value = m.email || "";
+      if (!form.lieferanten.dataset.geladen && m.lieferanten) { form.lieferanten.value = m.lieferanten.join("\n"); form.lieferanten.dataset.geladen = "1"; }
       form.aktiv.checked = m.aktiv;
       $("#mail-verlauf").innerHTML = m.verlauf?.length ? `<p class="leise klein"><b>Zuletzt:</b></p><ul class="mail-verlauf">${m.verlauf.map((v) =>
         `<li><small class="leise">${new Date(v.zeit).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</small> ${v.betreff ? `<b>${esc(v.betreff)}</b> ` : ""}${esc(v.text)}</li>`).join("")}</ul>` : "";
@@ -583,7 +585,10 @@ function ansichtEinstellungen() {
     const f = e.target, knopf = f.querySelector("button[type=submit]");
     knopf.disabled = true; knopf.textContent = "Teste Verbindung …";
     try {
-      mailAnzeigen(await ki.mailEinstellungen({ email: f.email.value.trim(), passwort: f.passwort.value, aktiv: f.aktiv.checked, tage: f.tage.value }));
+      mailAnzeigen(await ki.mailEinstellungen({
+        email: f.email.value.trim(), passwort: f.passwort.value, aktiv: f.aktiv.checked, tage: f.tage.value,
+        lieferanten: f.lieferanten.value.split("\n").map((x) => x.trim()).filter(Boolean),
+      }));
       f.passwort.value = "";
       knopf.textContent = "✓ Gespeichert";
     } catch (err) {

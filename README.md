@@ -46,6 +46,7 @@ Sobald ein Gerät den **kleinen Server auf deinem PC zu Hause** erreicht, gleich
   - Die **Anhänge** lassen sich in der Baustelle öffnen.
   - Pläne und Angebote sind schon ausgewertet und warten unter **„📥 Aus E-Mail – zu prüfen“**. Prüfen öffnet die Vorschau, dort änderst du alles und übernimmst es.
   - Werbung, Newsletter, Rechnungen und Mails ohne Anhang werden ignoriert.
+  - **Mails von Lieferanten** (vorbelegt: Innerhofer, Bauexpert; die Liste lässt sich in den Einstellungen ändern): Kunde ist der **Endkunde aus dem Dokument** (Kommission, Bauvorhaben, Objekt, Lieferadresse …), nie der Lieferant und nie die eigene Firma. Ist kein Endkunde erkennbar, entsteht eine Baustelle „Angebot … vom …“ mit dem Hinweis, den Kunden einzutragen.
 - **Bericht** pro Baustelle zum Drucken oder als PDF: Arbeitszeit und Material mit Kundenpreisen, Summe netto, MwSt. und brutto. Dazu kommen Maße, Grundrisse und auf Wunsch Fotos. Die Preise lassen sich ausblenden, z.B. für einen reinen Leistungsnachweis. Den MwSt.-Satz stellst du unter ⚙ ein (Standard 20 %).
 - **Export** aller Stunden und des Materials als CSV für Excel. Außerdem gibt es eine **Sicherung** als Datei, und der Server legt jeden Tag automatisch eine Sicherung an.
 
