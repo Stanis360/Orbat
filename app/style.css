@@ -184,6 +184,11 @@ h2 { display: flex; align-items: center; justify-content: space-between; gap: 8p
 .mail-verlauf { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
 .mail-verlauf li { margin-bottom: 4px; }
 
+.mail-dlg textarea { width: 100%; min-height: 160px; padding: 10px; font: inherit; font-size: 15px; border: 1px solid var(--linie); border-radius: 10px; background: var(--bg); color: var(--text); }
+.bestell-auswahl { max-height: 30dvh; overflow-y: auto; border: 1px solid var(--linie); border-radius: 10px; padding: 2px 10px; }
+.bestell-auswahl .feld.check { min-height: 34px; }
+.bestell-auswahl .feld.check span { font-size: 14px; }
+
 /* ---------- KI-Assistent ---------- */
 .ki-warten { text-align: center; padding: 28px 20px 16px; }
 .kreisel { width: 44px; height: 44px; margin: 0 auto 14px; border-radius: 50%; border: 4px solid var(--linie); border-top-color: var(--akzent); animation: dreh 1s linear infinite; }

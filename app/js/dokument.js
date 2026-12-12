@@ -3,6 +3,7 @@
 import * as store from "./store.js";
 import * as preise from "./preise.js";
 import * as sync from "./sync.js";
+import { mailDialog } from "./senden.js";
 import { $, esc, zahl, fmt, datum, heute, formular } from "./ui.js";
 
 export const ARTEN = { angebot: "Angebot", rechnung: "Rechnung", aufstellung: "Aufstellung" };
@@ -145,6 +146,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
       <p class="leise klein" id="pdf-meldung">${pdfMeldung && pdfMeldung.id === id && pdfMeldung.art === art && Date.now() - pdfMeldung.zeit < 3 * 60000 ? esc(pdfMeldung.text) : "Beim Drucken wird das Dokument automatisch als PDF in der Baustelle abgelegt (Anhänge und Kundenordner auf dem PC)."}</p>
       <div class="knopfreihe"><button class="btn primaer" id="drucken">🖨 Drucken / als PDF speichern</button>
         <button class="btn" id="pdf-ablegen">📁 Nur als PDF ablegen</button>
+        <button class="btn" id="mail-senden">📧 An Kunden senden</button>
         <button class="btn" id="kunde">✎ Kundendaten &amp; Baustelle</button></div>
     </div>
 
@@ -279,8 +281,33 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
       if (!res.ok) throw new Error(j.fehler || "Fehler " + res.status);
       melden(`✓ „${j.name}“ in der Baustelle abgelegt (Anhänge und Kundenordner).`);
       sync.bald();
+      return j;
     } catch (e) {
       melden("⚠ PDF nicht abgelegt: " + (e.message === "Failed to fetch" || e.name === "AbortError" ? "der Server zu Hause ist gerade nicht erreichbar." : e.message));
+      return null;
+    }
+  };
+  // Dokument als PDF ablegen und per E-Mail an den Kunden schicken
+  $("#mail-senden").onclick = async () => {
+    await festhalten();
+    const pdfDatei = await ablegen();
+    if (!pdfDatei) return;
+    await sync.jetzt();
+    const akt = store.get(id);
+    const was = { angebot: `unser Angebot Nr. ${nummer}`, rechnung: `unsere Rechnung Nr. ${nummer}`, aufstellung: "die Aufstellung der ausgeführten Arbeiten" }[art];
+    const gruss = [f.name, f.kontakt].filter(Boolean).join("\n");
+    const andere = store.von("datei", id).filter((d) => d.id !== pdfDatei.id && d.quelle !== "E-Mail" && d.art !== "dokument");
+    const gesendet = await mailDialog({
+      titel: `${ARTEN[art]} an Kunden senden`,
+      an: akt.email || "",
+      betreff: `${istAufstellung ? `Aufstellung – ${akt.name}` : `${ARTEN[art]} Nr. ${nummer} – ${akt.name}`}`,
+      text: `Guten Tag${akt.kunde ? " " + akt.kunde : ""},\n\nanbei erhalten Sie ${was} für „${akt.name}“.\nBei Fragen melden Sie sich gerne.\n\nMit freundlichen Grüßen\n${gruss}`,
+      anhaenge: [{ id: pdfDatei.id, name: pdfDatei.name, an: true }, ...andere.map((d) => ({ id: d.id, name: d.name, an: false }))],
+      oben: akt.email ? "" : `<p class="warnbox klein">Für diese Baustelle ist noch keine E-Mail-Adresse eingetragen.</p>`,
+    });
+    if (gesendet) {
+      await store.speichern({ ...store.get(id), [`${art}Gesendet`]: heute() });
+      melden(`✓ ${ARTEN[art]} per E-Mail gesendet an ${akt.email || "den Kunden"} (${new Date().toLocaleDateString("de-DE")}).`);
     }
   };
   $("#pdf-ablegen").onclick = async () => { await festhalten(); ablegen(); };

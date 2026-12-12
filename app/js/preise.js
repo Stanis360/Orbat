@@ -1,6 +1,7 @@
 // Preisliste (Materialien + Stundensätze), Material auf Baustellen, Bestellstatus, Bestellliste
 import * as store from "./store.js";
 import { $, esc, zahl, fmt, euro, heute, datum, nachDatum, formular, herunterladen, dialog } from "./ui.js";
+import { mailDialog, mailEinstellungen } from "./senden.js";
 
 export const EINHEITEN = ["Stk", "m", "lm", "m²", "m³", "kg", "t", "l", "Sack", "Eimer", "Rolle", "Paket", "Karton", "Palette", "Std", "pauschal"];
 export const MSTATUS = { zu_bestellen: "Zu bestellen", bestellt: "Bestellt", vorhanden: "Vorhanden" };
@@ -294,11 +295,12 @@ export function ansichtBestellen(kopf, inhalt) {
   const zu = gruppe("zu_bestellen"), be = gruppe("bestellt");
   inhalt.innerHTML = `
     <p class="leise klein">Status antippen schaltet weiter: Zu bestellen → Bestellt → Vorhanden.</p>
-    <h2>Zu bestellen (${zu.length}) ${zu.length ? `<button class="btn klein-btn" id="teilen">📤 Liste senden / kopieren</button>` : ""}</h2>
+    <h2>Zu bestellen (${zu.length}) ${zu.length ? `<span><button class="btn klein-btn" id="bestellen-mail">📧 Bestellung per E-Mail</button> <button class="btn klein-btn" id="teilen">📤 Teilen</button></span>` : ""}</h2>
     <div class="liste">${zu.map((m) => materialZeile(m, true)).join("") || `<div class="leer klein">Nichts zu bestellen. 👍</div>`}</div>
     <h2>Bestellt – warte auf Lieferung (${be.length})</h2>
     <div class="liste">${be.map((m) => materialZeile(m, true).replace("</b>", `</b>${m.bestelltAm ? ` <small class="leise">seit ${new Date(m.bestelltAm + "T12:00").toLocaleDateString("de-DE")}</small>` : ""}`)).join("") || `<div class="leer klein">Keine offenen Bestellungen.</div>`}</div>`;
   verknuepfen(inhalt, null);
+  $("#bestellen-mail")?.addEventListener("click", () => bestellungSenden(zu));
   $("#teilen")?.addEventListener("click", async () => {
     // Nach Lieferant gruppieren (aus Preisliste bzw. Notiz)
     const nachLieferant = new Map();
@@ -570,5 +572,62 @@ async function satzBearbeiten(s) {
     if (erg.standard) for (const x of saetze()) if (x.standard && x.id !== s?.id) await store.speichern({ ...x, standard: "" });
     await store.speichern({ ...(s || { typ: "satz" }), ...erg });
   }
+  neuZeichnen();
+}
+
+// ----- Bestellung per E-Mail an einen Lieferanten -----
+async function bestellungSenden(zu) {
+  const einst = await mailEinstellungen();
+  const liste = einst?.lieferantenListe || [];
+  const firma = store.get("firma") || {};
+  const zeileText = (m) => {
+    const a = m.artikelId ? store.get(m.artikelId) : null;
+    return `- ${fmt(menge(m), 3)} ${m.einheit || ""} ${m.bezeichnung}${a?.artnr ? ` (Art.-Nr. ${a.artnr})` : ""}`;
+  };
+  const textBauen = (gewaehlt) => {
+    const nachBaustelle = new Map();
+    for (const m of gewaehlt) {
+      const b = store.get(m.baustelleId);
+      const k = `${b.name}${b.kunde && b.kunde !== b.name ? " (" + b.kunde + ")" : ""}`;
+      if (!nachBaustelle.has(k)) nachBaustelle.set(k, []);
+      nachBaustelle.get(k).push(m);
+    }
+    return `Guten Tag,\n\nbitte liefern Sie uns folgende Artikel:\n\n` +
+      [...nachBaustelle].map(([k, ms]) => `Kommission ${k}:\n${ms.map(zeileText).join("\n")}`).join("\n\n") +
+      `\n\nBitte bestätigen Sie kurz Liefertermin und Preis.\n\nMit freundlichen Grüßen\n${[firma.name, firma.kontakt].filter(Boolean).join("\n")}`;
+  };
+  let textVonHand = false;
+  const gesendet = await mailDialog({
+    titel: "Bestellung per E-Mail",
+    betreff: `Bestellung ${firma.name || ""} – ${new Date().toLocaleDateString("de-DE")}`.replace("  ", " "),
+    text: textBauen(zu),
+    oben: `
+      <label class="feld"><span>Lieferant</span><select name="lieferant">
+        ${liste.map((l, i) => `<option value="${i}">${esc(l.name)}${l.email ? "" : " (keine E-Mail hinterlegt)"}</option>`).join("")}
+        <option value="">anderer …</option></select></label>
+      ${liste.some((l) => l.email) ? "" : `<p class="hinweisbox klein">Tipp: Unter ⚙ Einstellungen → E-Mail-Eingang bei den Lieferanten die Adresse dazuschreiben, z.B. „Innerhofer; bestellung@innerhofer.it“ – dann ist sie hier schon eingetragen.</p>`}
+      <div class="feld"><span>Positionen</span><div class="bestell-auswahl">${zu.map((m, i) => `
+        <label class="feld check"><input type="checkbox" name="pos" value="${i}" checked><span>${esc(zeileText(m).slice(2))} <small class="leise">– ${esc(store.get(m.baustelleId).name)}</small></span></label>`).join("")}</div></div>`,
+    beiStart(form) {
+      const setzeAn = () => { const l = liste[form.lieferant.value]; form.an.value = l?.email || ""; };
+      if (liste.length) setzeAn();
+      form.lieferant.onchange = setzeAn;
+      form.text.addEventListener("input", () => { textVonHand = true; });
+      form.addEventListener("change", (e) => {
+        if (e.target.name !== "pos" || textVonHand) return;
+        form.text.value = textBauen([...form.querySelectorAll("[name=pos]:checked")].map((c) => zu[c.value]));
+      });
+    },
+    async vorSenden(form) {
+      if (!form.querySelector("[name=pos]:checked")) { alert("Bitte mindestens eine Position auswählen."); return false; }
+      form.dataset.gewaehlt = [...form.querySelectorAll("[name=pos]:checked")].map((c) => c.value).join(",");
+      form.dataset.lieferant = liste[form.lieferant.value]?.name || form.an.value;
+    },
+  });
+  if (!gesendet) return;
+  // Gesendete Positionen als bestellt markieren
+  const form = dialog.querySelector("form");
+  const gewaehlt = (form?.dataset.gewaehlt || "").split(",").filter(Boolean).map((i) => zu[i]);
+  for (const m of gewaehlt) await store.speichern({ ...store.get(m.id), status: "bestellt", bestelltAm: heute(), bestelltBei: form.dataset.lieferant || "" });
   neuZeichnen();
 }

@@ -19,6 +19,10 @@ Sobald ein Gerät den **kleinen Server auf deinem PC zu Hause** erreicht, gleich
   - **„Freie Eingabe“**: Kennt die App das Material schon, füllt sie Einheit und Preise selbst aus. Neues Material landet auf Wunsch gleich in der Preisliste.
   - **Bestellstatus**: 🔴 Zu bestellen → 🟠 Bestellt → 🟢 Vorhanden. Den Status antippen schaltet weiter.
   - Summe für den Kunden, Einkauf und Aufschlag
+- **Per E-Mail senden** über dein Gmail (gleiches App-Passwort wie beim E-Mail-Eingang):
+  - **📧 An Kunden senden** auf der Angebotsseite: Das Angebot, die Rechnung oder die Aufstellung wird als PDF abgelegt und mit vorbereitetem Text an die E-Mail-Adresse der Baustelle geschickt. Vorher kannst du alles ändern.
+  - **📧 Bestellung per E-Mail** in den Bestellungen: Lieferant wählen (E-Mail-Adresse aus der Lieferanten-Liste), Positionen an- oder abwählen. Die Positionen stehen nach Baustelle („Kommission“) mit Artikelnummer drin. Nach dem Senden stehen sie auf „Bestellt“.
+  - Gesendete Mails findest du in Gmail unter „Gesendet“.
 - **Bestellungen** (Startseite): alles, was auf allen Baustellen noch zu bestellen oder schon bestellt ist. Mit **„Liste senden“** geht die Bestellliste, nach Lieferant sortiert, per WhatsApp oder E-Mail raus.
 - **Preise bleiben fest**: Änderst du später einen Preis in der Preisliste, bleiben bereits eingetragene Stunden und Materialien beim alten Preis.
 - **Fotos** pro Baustelle: direkt mit der Kamera aufnehmen oder mehrere aus der Galerie wählen. Die Fotos sind nach Tag sortiert und bekommen eine Notiz. In der Vollbild-Ansicht blätterst du per Wischen oder mit den Pfeiltasten und kannst ein Foto herunterladen. Die App verkleinert jedes Foto automatisch auf max. 1920 px (ca. 200–400 KB).

@@ -6,6 +6,7 @@ set INSTALLIEREN=
 if not exist "node_modules\@anthropic-ai\sdk" set INSTALLIEREN=1
 if not exist "node_modules\imapflow" set INSTALLIEREN=1
 if not exist "node_modules\mailparser" set INSTALLIEREN=1
+if not exist "node_modules\nodemailer" set INSTALLIEREN=1
 if defined INSTALLIEREN (
   echo Installiere Zusatzpakete fuer KI und E-Mail ^(einmalig, braucht Internet^) ...
   call npm install --omit=dev --no-audit --no-fund

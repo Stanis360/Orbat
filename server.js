@@ -196,7 +196,7 @@ const server = http.createServer(async (req, res) => {
       try {
         const rec = await pdf.ablegen(JSON.parse((await body(req)).toString("utf8")));
         console.log(`${new Date().toLocaleTimeString("de-DE")}  PDF abgelegt: ${rec.name}`);
-        return antwort(res, 200, { ok: true, name: rec.name });
+        return antwort(res, 200, { ok: true, name: rec.name, id: rec.id });
       } catch (e) {
         return antwort(res, e.status || 500, { fehler: e.message });
       }
@@ -221,6 +221,13 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/mail/einstellungen" && req.method === "POST") {
       try {
         return antwort(res, 200, await mail.einstellungen(JSON.parse((await body(req)).toString("utf8"))));
+      } catch (e) {
+        return antwort(res, 400, { fehler: e.message });
+      }
+    }
+    if (url.pathname === "/api/mail/senden" && req.method === "POST") {
+      try {
+        return antwort(res, 200, await mail.senden(JSON.parse((await body(req)).toString("utf8"))));
       } catch (e) {
         return antwort(res, 400, { fehler: e.message });
       }

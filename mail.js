@@ -26,9 +26,15 @@ const MAX_KI_PDF = 20 * 1024 * 1024;
 const STANDARD_LIEFERANTEN = ["Innerhofer", "Bauexpert"];
 
 const norm = (s) => String(s || "").toLowerCase().replace(/[^a-zäöüß0-9]/g, "");
-function lieferanten(k) {
-  return (Array.isArray(k.lieferanten) ? k.lieferanten : STANDARD_LIEFERANTEN).map((x) => String(x).trim()).filter(Boolean);
+// Einträge "Name" oder "Name; E-Mail" (bzw. "Name <E-Mail>")
+function lieferantenListe(k) {
+  return (Array.isArray(k.lieferanten) ? k.lieferanten : STANDARD_LIEFERANTEN).map((x) => {
+    const t = String(x).trim();
+    const email = (t.match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/) || [""])[0];
+    return { name: t.split(/[;<,]/)[0].trim() || email, email };
+  }).filter((l) => l.name);
 }
+const lieferanten = (k) => lieferantenListe(k).map((l) => l.name);
 // Passt ein Name/Absender zu einem der Lieferanten (oder zur eigenen Firma)?
 function istFremd(text, namen) {
   const t = norm(text);
@@ -75,7 +81,8 @@ function verlauf(k, eintrag) {
 function status() {
   const k = konfig();
   return {
-    paket: !!(ImapFlow && simpleParser), aktiv: !!k.aktiv, email: k.email || "", hatPasswort: !!k.passwort, lieferanten: lieferanten(k),
+    paket: !!(ImapFlow && simpleParser), aktiv: !!k.aktiv, email: k.email || "", hatPasswort: !!k.passwort,
+    lieferanten: Array.isArray(k.lieferanten) ? k.lieferanten : STANDARD_LIEFERANTEN, lieferantenListe: lieferantenListe(k),
     laeuft, letzterAbruf, fehler: letzterFehler, verlauf: (k.verlauf || []).slice(0, 10),
   };
 }
@@ -99,7 +106,7 @@ async function einstellungen({ email, passwort, aktiv, tage, lieferanten: liste 
   if (passwort) k.passwort = String(passwort).replace(/\s+/g, "");
   k.aktiv = !!aktiv;
   if (Array.isArray(liste)) k.lieferanten = liste.map((x) => String(x).trim()).filter(Boolean);
-  if (k.aktiv) {
+  if (k.aktiv || passwort) {
     if (!k.email || !k.passwort) throw new Error("Bitte Gmail-Adresse und App-Passwort eintragen.");
     const c = verbindung(k);
     try {
@@ -126,7 +133,7 @@ async function einstellungen({ email, passwort, aktiv, tage, lieferanten: liste 
     } finally {
       await c.logout().catch(() => {});
     }
-    verlauf(k, { text: `E-Mail-Eingang eingeschaltet${Number(tage) ? ` (inkl. der letzten ${tage} Tage)` : ""}` });
+    if (k.aktiv) verlauf(k, { text: `E-Mail-Eingang eingeschaltet${Number(tage) ? ` (inkl. der letzten ${tage} Tage)` : ""}` });
   }
   k.gespeichertAm = new Date().toISOString();
   konfigSpeichern(k);
@@ -305,4 +312,40 @@ function dateiPfad(id) {
   return f ? path.join(dateiOrdner, f) : null;
 }
 
-module.exports = { init, status, einstellungen, pruefen, dateiPfad, verarbeiten };
+// ---------- Senden (Gmail SMTP, gleiches App-Passwort) ----------
+let nodemailer = null;
+try { nodemailer = require("nodemailer"); } catch { /* Paket fehlt */ }
+
+async function senden({ an, cc, betreff, text, dateiIds = [] }) {
+  const k = konfig();
+  if (!nodemailer) throw new Error("Auf dem PC fehlt das Paket zum Senden. Server einmal mit start-windows.bat neu starten (mit Internet).");
+  if (!k.email || !k.passwort) throw new Error("Zum Senden bitte unter ⚙ Einstellungen → E-Mail die Gmail-Adresse und das App-Passwort eintragen.");
+  const adressen = String(an || "").split(/[;,\s]+/).filter(Boolean);
+  if (!adressen.length || adressen.some((a) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a))) throw new Error("Bitte eine gültige E-Mail-Adresse beim Empfänger eintragen.");
+  const anhaenge = [];
+  for (const id of dateiIds) {
+    const pfad = dateiPfad(id);
+    const rec = api.alle().find((r) => r.id === id);
+    if (pfad && rec) anhaenge.push({ filename: rec.name || path.basename(pfad), path: pfad });
+  }
+  const test = process.env.MAIL_SMTP_HOST;
+  const transport = nodemailer.createTransport(test
+    ? { host: test, port: Number(process.env.MAIL_SMTP_PORT) || 2525, secure: false, ignoreTLS: true, auth: { user: k.email, pass: k.passwort } }
+    : { host: "smtp.gmail.com", port: 465, secure: true, auth: { user: k.email, pass: k.passwort } });
+  const firma = api.alle().find((r) => r.id === "firma")?.name;
+  try {
+    await transport.sendMail({
+      from: firma ? { name: firma, address: k.email } : k.email,
+      to: adressen.join(", "), cc: cc || undefined, subject: betreff || "", text: text || "", attachments: anhaenge,
+    });
+  } catch (e) {
+    throw new Error(/auth|535|534/i.test(e.message) ? "Gmail hat die Anmeldung abgelehnt – bitte das App-Passwort prüfen." : "Senden fehlgeschlagen: " + e.message);
+  }
+  const k2 = konfig();
+  verlauf(k2, { betreff, text: `📤 Gesendet an ${adressen.join(", ")}${anhaenge.length ? ` (${anhaenge.length} Anhang/Anhänge)` : ""}` });
+  konfigSpeichern(k2);
+  console.log(`${new Date().toLocaleTimeString("de-DE")}  E-Mail gesendet an ${adressen.join(", ")}: ${betreff}`);
+  return { ok: true };
+}
+
+module.exports = { init, status, einstellungen, pruefen, dateiPfad, verarbeiten, senden };

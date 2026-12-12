@@ -531,19 +531,21 @@ function ansichtEinstellungen() {
       <div class="knopfreihe"><button class="btn" type="submit">Speichern</button><button class="btn" type="button" id="ordner-jetzt">Jetzt abgleichen</button></div>
     </form>
 
-    <h2>E-Mail-Eingang (Gmail)</h2>
+    <h2>E-Mail (Gmail): Eingang und Senden</h2>
     <form class="karte form" id="mail-form">
       <p class="klein" id="mail-status">Status wird geprüft …</p>
       <p class="leise klein">Der Server schaut alle 5 Minuten in dein Gmail-Postfach (nur lesen – nichts wird markiert, verschoben oder gelöscht).
         Mails mit Plänen oder Angeboten als Anhang werden vom KI-Assistenten eingeordnet: daraus wird eine Baustelle mit den Anhängen und
-        Vorschlägen zum Prüfen. Braucht den KI-Assistenten (unten) und ein <b>App-Passwort</b> von Google (nicht das normale Passwort).</p>
+        Vorschlägen zum Prüfen. Braucht den KI-Assistenten (unten) und ein <b>App-Passwort</b> von Google (nicht das normale Passwort).
+        Mit denselben Zugangsdaten verschickt die App auch Angebote an Kunden und Bestellungen an Lieferanten – dafür reicht es,
+        Adresse und App-Passwort zu speichern (auch ohne „E-Mail-Eingang an“).</p>
       <label class="feld"><span>Gmail-Adresse</span><input name="email" type="email" autocomplete="off" placeholder="name@gmail.com"></label>
       <label class="feld"><span>App-Passwort (16 Zeichen)</span><input name="passwort" type="password" autocomplete="off" placeholder="nur nötig beim ersten Mal oder zum Ändern"></label>
       <div class="felder">
         <label class="feld check halb"><input type="checkbox" name="aktiv"><span>E-Mail-Eingang an</span></label>
         <label class="feld halb"><span>Beim Einschalten auch ältere Mails</span><select name="tage"><option value="0">nur neue</option><option value="3">letzte 3 Tage</option><option value="7">letzte 7 Tage</option><option value="14">letzte 14 Tage</option></select></label>
       </div>
-      <label class="feld"><span>Lieferanten (je Zeile einer) – bei Mails von ihnen wird der Endkunde aus dem Dokument genommen, nie der Lieferant</span><textarea name="lieferanten" rows="3" placeholder="Innerhofer&#10;Bauexpert"></textarea></label>
+      <label class="feld"><span>Lieferanten – je Zeile einer, mit E-Mail für Bestellungen (z.B. „Innerhofer; bestellung@innerhofer.it“). Bei Mails von ihnen wird der Endkunde aus dem Dokument genommen, nie der Lieferant.</span><textarea name="lieferanten" rows="3" placeholder="Innerhofer; bestellung@innerhofer.it&#10;Bauexpert; info@bauexpert.it"></textarea></label>
       <div class="knopfreihe"><button class="btn" type="submit">Speichern &amp; testen</button><button class="btn" type="button" id="mail-jetzt">Jetzt prüfen</button></div>
       <div id="mail-verlauf"></div>
     </form>
