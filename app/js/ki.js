@@ -377,3 +377,8 @@ async function ordnerAnfrage(pfad, daten) {
 export const ordnerStatus = () => ordnerAnfrage("/api/ordner/status").catch(() => null);
 export const ordnerEinstellungen = (daten) => ordnerAnfrage("/api/ordner/einstellungen", daten);
 export const ordnerAbgleichen = () => ordnerAnfrage("/api/ordner/abgleichen", {});
+
+// ---------- Sicherung in die Cloud ----------
+export const cloudStatus = () => ordnerAnfrage("/api/cloud/status").catch(() => null);
+export const cloudEinstellungen = (daten) => ordnerAnfrage("/api/cloud/einstellungen", daten);
+export const cloudSichern = () => ordnerAnfrage("/api/cloud/sichern", {});

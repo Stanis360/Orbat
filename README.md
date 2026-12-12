@@ -143,6 +143,23 @@ Das gleiche Passwort trägst du dann in der App unter **⚙ Einstellungen → Sy
 - Eine Auswertung dauert meist 20 Sekunden bis 2 Minuten und kostet je nach Umfang meist **wenige Cent**. Was du verbraucht hast, siehst du in der Anthropic Console.
 - Die KI kann sich verlesen. Prüf die Vorschau, vor allem bei Plänen ohne beschriftete Raumflächen. Die Vorschau zeigt, ob ein Wert **im Plan stand**, **berechnet** oder nur **geschätzt** wurde.
 
+## ☁️ Sicherung in die Cloud (empfohlen)
+
+Ohne Cloud-Sicherung liegen alle Daten nur auf dem PC. Mit Google Drive geht es so:
+
+1. **„Google Drive für Desktop“** installieren: https://www.google.com/intl/de/drive/download/ und mit deinem Google-Konto anmelden. Danach gibt es auf dem PC das Laufwerk **G:\Meine Ablage**, das automatisch in die Google Cloud hochgeladen wird.
+2. Den Server einmal neu starten. In der App unter **⚙ Einstellungen → Sicherung in die Cloud** ist der Ordner dann meist schon eingetragen (`G:\Meine Ablage\Baustellen-Sicherung`).
+3. Häkchen bei **„Tägliche Sicherung an“** setzen und **Speichern** antippen.
+
+Gesichert wird einmal am Tag:
+- die Daten als eine Datei pro Tag, aufbewahrt 60 Tage
+- alle Fotos
+- alle Anhänge
+
+**KI-Schlüssel und Gmail-Passwort werden nicht in die Cloud gesichert.** Wie man wiederherstellt, steht in der Datei `LIES-MICH.txt` im Sicherungsordner.
+
+Tipp: Lege auch den **Kundenordner** in Google Drive, z.B. `G:\Meine Ablage\Kunden`. Dann hast du Fotos und Dokumente zusätzlich von überall im Zugriff.
+
 ## Kundenordner einrichten (optional)
 
 1. In der App **⚙ Einstellungen → Kundenordner auf dem PC** einen Ordner angeben, z.B. `C:\Kunden`. Am besten einen neuen, leeren Ordner nehmen.
@@ -208,6 +225,7 @@ app/js/fotos.js      Fotos verkleinern, Vollbild-Ansicht
 app/js/preise.js     Preisliste, Stundensätze, Material + Bestellstatus, Bestellliste
 app/js/dokument.js   Angebot / Rechnung, Firmendaten
 app/js/ki.js         KI-Assistent: Plan auslesen, Lieferanten-Angebot einlesen (Vorschau + Übernahme)
+cloud.js             Tägliche Sicherung in einen Cloud-Ordner (z.B. Google Drive für Desktop)
 pdf.js               Angebot/Rechnung/Aufstellung als PDF ablegen (Edge/Chrome ohne Fenster)
 ordner.js            Kundenordner auf dem PC (Fotos, Dokumente, Infos.txt; neue Dateien vom PC → Anhänge)
 mail.js              E-Mail-Eingang (Gmail per IMAP, nur lesen) → Baustelle, Anhänge, Vorschläge

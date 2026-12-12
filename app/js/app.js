@@ -508,6 +508,17 @@ function ansichtEinstellungen() {
       <div class="knopfreihe"><button class="btn" type="submit">Speichern</button></div>
     </form>
 
+    <h2>☁️ Sicherung in die Cloud</h2>
+    <form class="karte form" id="cloud-form">
+      <p class="klein" id="cloud-status">Status wird geprüft …</p>
+      <p class="leise klein">Einmal am Tag legt der Server eine Sicherung (Daten, alle Fotos, alle Anhänge) in einen Ordner, den
+        <b>Google Drive für Desktop</b> automatisch in deine Google Cloud hochlädt (meist <b>G:\Meine Ablage</b>).
+        KI-Schlüssel und Gmail-Passwort werden nicht mitgesichert.</p>
+      <label class="feld"><span>Sicherungsordner</span><input name="ordner" autocomplete="off" placeholder="z.B. G:\Meine Ablage\Baustellen-Sicherung"></label>
+      <label class="feld check"><input type="checkbox" name="aktiv"><span>Tägliche Sicherung an</span></label>
+      <div class="knopfreihe"><button class="btn" type="submit">Speichern</button><button class="btn" type="button" id="cloud-jetzt">Jetzt sichern</button></div>
+    </form>
+
     <h2>Kundenordner auf dem PC</h2>
     <form class="karte form" id="ordner-form">
       <p class="klein" id="ordner-status">Status wird geprüft …</p>
@@ -607,6 +618,35 @@ function ansichtEinstellungen() {
     }
   };
   ki.ordnerStatus().then(ordnerAnzeigen);
+  const cloudAnzeigen = (c) => {
+    const form = $("#cloud-form");
+    if (!form) return;
+    $("#cloud-status").textContent = !c ? "⚪ Server nicht erreichbar – Einstellungen nur möglich, wenn der PC erreichbar ist."
+      : !c.aktiv ? (c.vorschlag?.googleDrive ? "⚪ Aus – Google Drive wurde auf dem PC gefunden, der Ordner ist schon eingetragen." : "⚪ Aus – Google Drive für Desktop wurde auf dem PC nicht gefunden.")
+      : c.fehler ? "🟠 " + c.fehler
+      : c.laeuft ? "🔵 Sichert gerade …"
+      : `🟢 An – letzte Sicherung ${c.letzte ? new Date(c.letzte).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "noch keine"}`;
+    if (c) {
+      if (!form.ordner.value) form.ordner.value = c.ordner || c.vorschlag?.pfad || "";
+      form.aktiv.checked = c.aktiv;
+    }
+  };
+  ki.cloudStatus().then(cloudAnzeigen);
+  $("#cloud-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target, knopf = f.querySelector("button[type=submit]");
+    try {
+      cloudAnzeigen(await ki.cloudEinstellungen({ ordner: f.ordner.value.trim(), aktiv: f.aktiv.checked }));
+      knopf.textContent = "✓ Gespeichert";
+      setTimeout(() => ki.cloudStatus().then(cloudAnzeigen), 4000);
+    } catch (err) {
+      alert(err.message === "Failed to fetch" ? "Der Server ist nicht erreichbar." : err.message);
+    }
+  };
+  $("#cloud-jetzt").onclick = async () => {
+    $("#cloud-status").textContent = "🔵 Sichert gerade …";
+    try { cloudAnzeigen(await ki.cloudSichern()); } catch (err) { alert(err.message); cloudAnzeigen(await ki.cloudStatus()); }
+  };
   $("#ordner-form").onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target, knopf = f.querySelector("button[type=submit]");

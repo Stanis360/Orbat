@@ -27,6 +27,7 @@ const ki = require("./ki");
 const mail = require("./mail");
 const ordner = require("./ordner");
 const pdf = require("./pdf");
+const cloud = require("./cloud");
 
 fs.mkdirSync(FOTO_ORDNER, { recursive: true });
 ki.init(DATEN_ORDNER);
@@ -173,6 +174,23 @@ const server = http.createServer(async (req, res) => {
         return antwort(res, 400, { fehler: String(e.message || e) });
       }
     }
+    // ---------- Sicherung in die Cloud ----------
+    if (url.pathname === "/api/cloud/status") return antwort(res, 200, cloud.status());
+    if (url.pathname === "/api/cloud/einstellungen" && req.method === "POST") {
+      try {
+        return antwort(res, 200, cloud.einstellungen(JSON.parse((await body(req)).toString("utf8"))));
+      } catch (e) {
+        return antwort(res, 400, { fehler: e.message });
+      }
+    }
+    if (url.pathname === "/api/cloud/sichern" && req.method === "POST") {
+      try {
+        return antwort(res, 200, await cloud.sichern());
+      } catch (e) {
+        return antwort(res, 400, { fehler: e.message });
+      }
+    }
+
     // ---------- Angebot/Rechnung/Aufstellung als PDF ablegen ----------
     if (url.pathname === "/api/dokument/pdf" && req.method === "POST") {
       try {
@@ -289,6 +307,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 mail.init({ datenOrdner: DATEN_ORDNER, neuerDatensatz, aendern, alle: () => Object.values(bestand.records) });
+cloud.init({ datenOrdner: DATEN_ORDNER, datenDatei: DATEI });
 pdf.init({ appOrdner: APP_ORDNER, dateiOrdner: path.join(DATEN_ORDNER, "dateien"), alle: () => Object.values(bestand.records), neuerDatensatz, aendern });
 ordner.init({
   datenOrdner: DATEN_ORDNER, dateiOrdner: path.join(DATEN_ORDNER, "dateien"), alle: () => Object.values(bestand.records),
@@ -306,6 +325,8 @@ server.listen(PORT, "0.0.0.0", () => {
   const k = ki.status();
   console.log(`  KI-Assistent:         ${!k.paket ? "Paket fehlt (npm install)" : k.schluessel ? "bereit" : "kein API-Schlüssel (in der App unter ⚙ eintragen)"}`);
   const m = mail.status();
+  const cs = cloud.status();
+  console.log(`  Cloud-Sicherung:      ${cs.aktiv ? cs.ordner : "aus"}`);
   const pd = pdf.status();
   console.log(`  PDF-Ablage:           ${pd.bereit ? "bereit (" + pd.browser + ")" : "kein Edge/Chrome gefunden"}`);
   const o = ordner.status();
