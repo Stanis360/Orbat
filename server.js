@@ -24,6 +24,7 @@ const DATEI = path.join(DATEN_ORDNER, "daten.json");
 const FOTO_ORDNER = path.join(DATEN_ORDNER, "fotos");
 const MAX_SICHERUNGEN = 30;
 const ki = require("./ki");
+const mail = require("./mail");
 
 fs.mkdirSync(FOTO_ORDNER, { recursive: true });
 ki.init(DATEN_ORDNER);
@@ -71,6 +72,21 @@ function istNeuer(a, b) {
   return String(a.dev || "") > String(b.dev || "");
 }
 
+// Datensätze, die der Server selbst anlegt (z.B. aus dem E-Mail-Eingang) – kommen über den Sync auf alle Geräte
+function neuerDatensatz(daten) {
+  const rec = { id: require("crypto").randomBytes(16).toString("hex"), ...daten, updatedAt: Date.now(), dev: "server", _seq: ++bestand.seq };
+  bestand.records[rec.id] = rec;
+  speichern();
+  return rec;
+}
+function aendern(id, daten) {
+  const alt = bestand.records[id];
+  const rec = { ...alt, ...daten, updatedAt: Math.max(Date.now(), (alt?.updatedAt || 0) + 1), dev: "server", _seq: ++bestand.seq };
+  bestand.records[id] = rec;
+  speichern();
+  return rec;
+}
+
 function sync({ since = 0, changes = [] }) {
   let geaendert = false;
   for (const rec of changes) {
@@ -80,6 +96,13 @@ function sync({ since = 0, changes = [] }) {
       bestand.records[rec.id] = { ...sauber, _seq: ++bestand.seq };
       geaendert = true;
       // Gelöschtes Foto: Bilddatei in den Unterordner "geloescht" verschieben (nicht sofort weg)
+      if (rec.typ === "datei" && rec.deleted) {
+        const pfad = mail.dateiPfad(rec.id);
+        if (pfad) {
+          fs.mkdirSync(path.join(DATEN_ORDNER, "dateien", "geloescht"), { recursive: true });
+          fs.renameSync(pfad, path.join(DATEN_ORDNER, "dateien", "geloescht", path.basename(pfad)));
+        }
+      }
       if (rec.typ === "foto" && rec.deleted && ID_OK.test(rec.id) && fs.existsSync(fotoDatei(rec.id))) {
         fs.mkdirSync(path.join(FOTO_ORDNER, "geloescht"), { recursive: true });
         fs.renameSync(fotoDatei(rec.id), path.join(FOTO_ORDNER, "geloescht", rec.id + ".jpg"));
@@ -147,6 +170,36 @@ const server = http.createServer(async (req, res) => {
         return antwort(res, 400, { fehler: String(e.message || e) });
       }
     }
+    // ---------- E-Mail-Eingang ----------
+    if (url.pathname === "/api/mail/status") return antwort(res, 200, mail.status());
+    if (url.pathname === "/api/mail/einstellungen" && req.method === "POST") {
+      try {
+        return antwort(res, 200, await mail.einstellungen(JSON.parse((await body(req)).toString("utf8"))));
+      } catch (e) {
+        return antwort(res, 400, { fehler: e.message });
+      }
+    }
+    if (url.pathname === "/api/mail/pruefen" && req.method === "POST") {
+      mail.pruefen();
+      return antwort(res, 200, mail.status());
+    }
+    if (url.pathname === "/api/mail/test" && req.method === "POST" && process.env.MAIL_TEST === "1") {
+      // nur für Tests: eine Mail (Rohtext) direkt verarbeiten
+      await mail.verarbeiten(await body(req), { email: "test@example.com", verlauf: [] });
+      return antwort(res, 200, { ok: true });
+    }
+    const datei = /^\/api\/datei\/([a-f0-9]{32})$/.exec(url.pathname);
+    if (datei) {
+      const pfad = mail.dateiPfad(datei[1]);
+      const rec = bestand.records[datei[1]];
+      if (!pfad || !rec) return antwort(res, 404, { fehler: "Datei nicht vorhanden" });
+      res.writeHead(200, {
+        "Content-Type": rec.mime || "application/octet-stream", "Cache-Control": "no-store",
+        "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(rec.name || "datei")}`,
+      });
+      return fs.createReadStream(pfad).pipe(res);
+    }
+
     // ---------- KI-Assistent ----------
     if (url.pathname === "/api/ki/status") return antwort(res, 200, ki.status());
     if (url.pathname === "/api/ki/schluessel" && req.method === "POST") {
@@ -206,6 +259,8 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
+mail.init({ datenOrdner: DATEN_ORDNER, neuerDatensatz, aendern, alle: () => Object.values(bestand.records) });
+
 server.listen(PORT, "0.0.0.0", () => {
   const adressen = Object.values(os.networkInterfaces()).flat()
     .filter((a) => a && a.family === "IPv4" && !a.internal).map((a) => a.address);
@@ -216,5 +271,7 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(PASSWORT ? "  Passwortschutz:       an" : "  Passwortschutz:       aus (optional: PASSWORT=... setzen)");
   const k = ki.status();
   console.log(`  KI-Assistent:         ${!k.paket ? "Paket fehlt (npm install)" : k.schluessel ? "bereit" : "kein API-Schlüssel (in der App unter ⚙ eintragen)"}`);
+  const m = mail.status();
+  console.log(`  E-Mail-Eingang:       ${!m.paket ? "Paket fehlt (npm install)" : m.aktiv ? "an (" + m.email + ", alle 5 Minuten)" : "aus"}`);
   console.log("\n  Fenster offen lassen. Beenden mit Strg+C.\n");
 });

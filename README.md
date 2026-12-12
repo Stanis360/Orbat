@@ -40,6 +40,12 @@ Sobald ein Gerät den **kleinen Server auf deinem PC zu Hause** erreicht, gleich
   - **📐 Plan auslesen** (Reiter Maße): Foto oder PDF eines Grundrisses hochladen. Die KI liest je Raum **Bodenfläche, Umfang** und, wenn vorhanden, die **Raumhöhe** aus. Daraus werden die Maße **Boden**, **Wände** (Umfang × Höhe) und **Umfang** (für Sockel/Silikon).
   - **📄 Lieferanten-Angebot einlesen** (Reiter Material): das PDF oder Foto eines Angebots, z.B. von Innerhofer, hochladen. Die Positionen kommen mit Menge, Einheit und deinem Nettopreis. Gefundene Artikel aus deiner Preisliste bekommen deinen Kundenpreis, alle anderen Einkauf + Aufschlag. Übernehmen lassen sie sich **einzeln** oder als **eine Position „Material laut …“**.
   - Vor der Übernahme siehst du immer eine **Vorschau zum Prüfen und Ändern**.
+- **E-Mail-Eingang (Gmail)** (optional, braucht den KI-Assistenten): Der Server schaut alle 5 Minuten ins Postfach. Er liest nur und markiert, verschiebt oder löscht nichts.
+  - Mails mit **Plänen oder Angeboten als Anhang** ordnet die KI ein. Daraus wird eine **Baustelle** (Status „Geplant“) mit Kunde, Adresse, Telefon, E-Mail und einer Kurzfassung der Mail.
+  - Kommt eine weitere Mail vom selben Kunden, landet sie bei dessen Baustelle.
+  - Die **Anhänge** lassen sich in der Baustelle öffnen.
+  - Pläne und Angebote sind schon ausgewertet und warten unter **„📥 Aus E-Mail – zu prüfen“**. Prüfen öffnet die Vorschau, dort änderst du alles und übernimmst es.
+  - Werbung, Newsletter, Rechnungen und Mails ohne Anhang werden ignoriert.
 - **Bericht** pro Baustelle zum Drucken oder als PDF: Arbeitszeit und Material mit Kundenpreisen, Summe netto, MwSt. und brutto. Dazu kommen Maße, Grundrisse und auf Wunsch Fotos. Die Preise lassen sich ausblenden, z.B. für einen reinen Leistungsnachweis. Den MwSt.-Satz stellst du unter ⚙ ein (Standard 20 %).
 - **Export** aller Stunden und des Materials als CSV für Excel. Außerdem gibt es eine **Sicherung** als Datei, und der Server legt jeden Tag automatisch eine Sicherung an.
 
@@ -129,6 +135,24 @@ Das gleiche Passwort trägst du dann in der App unter **⚙ Einstellungen → Sy
 - Eine Auswertung dauert meist 20 Sekunden bis 2 Minuten und kostet je nach Umfang meist **wenige Cent**. Was du verbraucht hast, siehst du in der Anthropic Console.
 - Die KI kann sich verlesen. Prüf die Vorschau, vor allem bei Plänen ohne beschriftete Raumflächen. Die Vorschau zeigt, ob ein Wert **im Plan stand**, **berechnet** oder nur **geschätzt** wurde.
 
+## E-Mail-Eingang einrichten (optional)
+
+Voraussetzung: Der KI-Assistent ist eingerichtet (siehe oben).
+
+1. **App-Passwort bei Google erstellen**, das normale Gmail-Passwort funktioniert hier nicht:
+   - Im Google-Konto die **Bestätigung in zwei Schritten** einschalten, falls sie noch aus ist: https://myaccount.google.com/security
+   - Dann **https://myaccount.google.com/apppasswords** öffnen, einen Namen eingeben, z.B. „Baustellen-App“, und **Erstellen** klicken.
+   - Google zeigt ein Passwort mit 16 Buchstaben. Das kopieren.
+2. In der App **⚙ Einstellungen → E-Mail-Eingang (Gmail)**: Gmail-Adresse und App-Passwort eintragen, Häkchen bei **„E-Mail-Eingang an“** setzen und **„Speichern & testen“** antippen.
+   - Mit **„Beim Einschalten auch ältere Mails“** liest der Server einmalig auch die Mails der letzten Tage ein. Sonst nur die, die ab jetzt kommen.
+3. Fertig. Unter dem Formular siehst du, was zuletzt eingelesen oder übersprungen wurde.
+
+**Gut zu wissen:**
+- Das App-Passwort liegt **nur auf dem PC** (`daten/mail.json`). Du kannst es jederzeit unter myaccount.google.com/apppasswords löschen.
+- Der PC muss laufen. Mails, die kommen, während er aus ist, werden beim nächsten Start nachgeholt.
+- Jede eingelesene Anfrage kostet ein paar Cent für die KI: eine Einordnung plus je eine Auswertung pro Plan bzw. Angebot.
+- Fotos über ca. 4,5 MB werden gespeichert, aber nicht ausgewertet. Die kannst du in der App über „📐 Plan auslesen“ selbst hochladen, dort werden sie vorher verkleinert.
+
 ## Wie der Sync funktioniert
 
 - Jede Änderung wird **sofort auf dem Gerät** gespeichert.
@@ -164,6 +188,7 @@ app/js/fotos.js      Fotos verkleinern, Vollbild-Ansicht
 app/js/preise.js     Preisliste, Stundensätze, Material + Bestellstatus, Bestellliste
 app/js/dokument.js   Angebot / Rechnung, Firmendaten
 app/js/ki.js         KI-Assistent: Plan auslesen, Lieferanten-Angebot einlesen (Vorschau + Übernahme)
+mail.js              E-Mail-Eingang (Gmail per IMAP, nur lesen) → Baustelle, Anhänge, Vorschläge
 ki.js                KI-Auswertung auf dem Server (Claude, Anthropic-SDK), Schlüssel in daten/ki.json
 app/js/ui.js         Gemeinsame Hilfen (Formular-Dialog, Formatierung)
 app/sw.js            Service Worker (App offline verfügbar, nur über https/localhost)

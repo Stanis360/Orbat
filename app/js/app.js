@@ -101,7 +101,7 @@ function ansichtListe() {
         return `<a class="karte baustelle" href="#/b/${b.id}">
           <div class="zeile"><b>${esc(b.name)}</b><span class="status ${b.status || "geplant"}">${STATUS[b.status] || "Geplant"}</span></div>
           ${b.kunde || b.adresse ? `<div class="leise">${esc([b.kunde, b.adresse].filter(Boolean).join(" · "))}</div>` : ""}
-          <div class="kennzahlen"><span>⏱ ${fmt(s.std)} h</span>${s.stdVk + s.matVk ? `<span>💶 ${euro(s.stdVk + s.matVk)}</span>` : ""}${s.zuBestellen ? `<span class="warn">🛒 ${s.zuBestellen} zu bestellen</span>` : ""}</div>
+          <div class="kennzahlen"><span>⏱ ${fmt(s.std)} h</span>${s.stdVk + s.matVk ? `<span>💶 ${euro(s.stdVk + s.matVk)}</span>` : ""}${s.zuBestellen ? `<span class="warn">🛒 ${s.zuBestellen} zu bestellen</span>` : ""}${store.von("vorschlag", b.id).length ? `<span class="neu-mail">📥 ${store.von("vorschlag", b.id).length} zu prüfen</span>` : ""}</div>
         </a>`;
       }).join("") || `<div class="leer">${suche ? "Nichts gefunden." : "Noch keine Baustellen.<br>Tippe auf <b>＋</b>, um die erste anzulegen."}</div>`}
     </div>
@@ -120,6 +120,7 @@ const baustelleFelder = (b) => [
   { n: "name", l: "Bezeichnung", pflicht: true, platzhalter: "z.B. Bad Müller" },
   { n: "kunde", l: "Kunde / Auftraggeber", liste: [...new Set(store.liste("baustelle").map((b) => b.kunde).filter(Boolean))] },
   { n: "telefon", l: "Telefon", typ: "tel", halb: true },
+  { n: "email", l: "E-Mail", typ: "email", halb: true },
   { n: "status", l: "Status", typ: "select", opt: STATUS, standard: "laufend", halb: true },
   { n: "adresse", l: "Adresse" },
   { n: "beginn", l: "Beginn", typ: "date", halb: true, standard: heute() },
@@ -159,7 +160,18 @@ function tabInfo(b, ziel) {
   const fotoZahl = store.von("foto", b.id).length;
   const masse = store.von("mass", b.id).length;
   const karte = (k, v, link) => `<a class="kachel" href="${link}"><small>${k}</small><b>${v}</b></a>`;
+  const vorschlaege = store.von("vorschlag", b.id).sort((x, y) => x.updatedAt - y.updatedAt);
+  const dateien = store.von("datei", b.id).sort((x, y) => (y.datum || "").localeCompare(x.datum || "") || x.updatedAt - y.updatedAt);
+  const ART = { plan: "📐 Plan", angebot: "📄 Angebot" };
   ziel.innerHTML = `
+    ${vorschlaege.length ? `<div class="karte zu-pruefen">
+      <b>📥 Aus E-Mail – zu prüfen</b>
+      <p class="leise klein">Die KI hat diese Anhänge schon ausgewertet. Antippen, prüfen, ändern und übernehmen.</p>
+      ${vorschlaege.map((v) => `<div class="zeile vorschlag">
+        <span>${ART[v.art] || v.art}: ${esc(v.dateiName || "")}<small class="leise"> · ${v.art === "plan" ? (v.daten?.raeume?.length || 0) + " Räume" : (v.daten?.positionen?.length || 0) + " Positionen"}</small></span>
+        <span class="knoepfe"><button class="btn primaer klein-btn" data-pruefen="${v.id}">Prüfen</button><button class="btn klein-btn" data-verwerfen="${v.id}" aria-label="Verwerfen">✕</button></span>
+      </div>`).join("")}
+    </div>` : ""}
     <div class="kacheln">
       ${karte("Gesamt (netto)", euro(s.stdVk + s.matVk), `#/bericht/${b.id}`)}
       ${karte("Stunden", fmt(s.std) + " h" + (s.stdVk ? `<br><small>${euro(s.stdVk)}</small>` : ""), `#/b/${b.id}/stunden`)}
@@ -172,6 +184,7 @@ function tabInfo(b, ziel) {
       <div class="zeile"><span class="leise">Status</span><span class="status ${b.status || "geplant"}">${STATUS[b.status] || "Geplant"}</span></div>
       ${b.kunde ? `<div class="zeile"><span class="leise">Kunde</span><span>${esc(b.kunde)}</span></div>` : ""}
       ${b.telefon ? `<div class="zeile"><span class="leise">Telefon</span><a class="link" href="tel:${esc(b.telefon.replace(/\s/g, ""))}">${esc(b.telefon)}</a></div>` : ""}
+      ${b.email ? `<div class="zeile"><span class="leise">E-Mail</span><a class="link" href="mailto:${esc(b.email)}">${esc(b.email)}</a></div>` : ""}
       ${b.adresse ? `<div class="zeile"><span class="leise">Adresse</span><a class="link" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.adresse)}">${esc(b.adresse)}</a></div>` : ""}
       ${b.beginn ? `<div class="zeile"><span class="leise">Beginn</span><span>${datum(b.beginn)}</span></div>` : ""}
       ${b.ende ? `<div class="zeile"><span class="leise">Fertig bis</span><span>${datum(b.ende)}</span></div>` : ""}
@@ -180,12 +193,32 @@ function tabInfo(b, ziel) {
       ${b.bauparzelle ? `<div class="zeile"><span class="leise">Bauparzelle</span><span>${esc(b.bauparzelle)}</span></div>` : ""}
       ${b.notiz ? `<div class="notiz">${esc(b.notiz)}</div>` : ""}
     </div>
+    ${dateien.length ? `<h2>Anhänge (${dateien.length})</h2>
+    <div class="liste">${dateien.map((d) => `<div class="karte eintrag datei" data-datei="${d.id}" role="button" tabindex="0">
+      <div class="zeile"><b>${d.mime === "application/pdf" ? "📄" : "🖼"} ${esc(d.name)}</b><button class="mini" data-datei-weg="${d.id}" aria-label="Löschen">🗑</button></div>
+      <div class="leise klein">${esc([{ plan: "Plan", angebot: "Angebot" }[d.art], d.quelle && `aus ${d.quelle}`, d.datum && datum(d.datum), d.groesse && Math.round(d.groesse / 1024) + " KB"].filter(Boolean).join(" · "))}</div>
+    </div>`).join("")}</div>` : ""}
     <div class="knopfreihe">
       <button class="btn" id="bearbeiten">✎ Bearbeiten</button>
       <a class="btn primaer" href="#/dok/${b.id}/angebot">📄 Angebot / Rechnung</a>
       <a class="btn" href="#/bericht/${b.id}">🖨 Bericht / PDF</a>
     </div>`;
   $("#bearbeiten").onclick = () => baustelleBearbeiten(b);
+  ziel.querySelectorAll("[data-pruefen]").forEach((el) => (el.onclick = () => ki.vorschlagPruefen(b, store.get(el.dataset.pruefen))));
+  ziel.querySelectorAll("[data-verwerfen]").forEach((el) => (el.onclick = async () => {
+    if (!confirm("Diesen Vorschlag verwerfen? Der Anhang selbst bleibt erhalten.")) return;
+    await store.loeschen(el.dataset.verwerfen);
+    zeigen();
+  }));
+  ziel.querySelectorAll("[data-datei]").forEach((el) => (el.onclick = (e) => {
+    if (e.target.closest("[data-datei-weg]")) return;
+    ki.dateiOeffnen(store.get(el.dataset.datei));
+  }));
+  ziel.querySelectorAll("[data-datei-weg]").forEach((el) => (el.onclick = async () => {
+    if (!confirm("Diesen Anhang löschen?")) return;
+    await store.loeschen(el.dataset.dateiWeg);
+    zeigen();
+  }));
 }
 
 // ----- Maße -----
@@ -475,6 +508,22 @@ function ansichtEinstellungen() {
       <div class="knopfreihe"><button class="btn" type="submit">Speichern</button></div>
     </form>
 
+    <h2>E-Mail-Eingang (Gmail)</h2>
+    <form class="karte form" id="mail-form">
+      <p class="klein" id="mail-status">Status wird geprüft …</p>
+      <p class="leise klein">Der Server schaut alle 5 Minuten in dein Gmail-Postfach (nur lesen – nichts wird markiert, verschoben oder gelöscht).
+        Mails mit Plänen oder Angeboten als Anhang werden vom KI-Assistenten eingeordnet: daraus wird eine Baustelle mit den Anhängen und
+        Vorschlägen zum Prüfen. Braucht den KI-Assistenten (unten) und ein <b>App-Passwort</b> von Google (nicht das normale Passwort).</p>
+      <label class="feld"><span>Gmail-Adresse</span><input name="email" type="email" autocomplete="off" placeholder="name@gmail.com"></label>
+      <label class="feld"><span>App-Passwort (16 Zeichen)</span><input name="passwort" type="password" autocomplete="off" placeholder="nur nötig beim ersten Mal oder zum Ändern"></label>
+      <div class="felder">
+        <label class="feld check halb"><input type="checkbox" name="aktiv"><span>E-Mail-Eingang an</span></label>
+        <label class="feld halb"><span>Beim Einschalten auch ältere Mails</span><select name="tage"><option value="0">nur neue</option><option value="3">letzte 3 Tage</option><option value="7">letzte 7 Tage</option><option value="14">letzte 14 Tage</option></select></label>
+      </div>
+      <div class="knopfreihe"><button class="btn" type="submit">Speichern &amp; testen</button><button class="btn" type="button" id="mail-jetzt">Jetzt prüfen</button></div>
+      <div id="mail-verlauf"></div>
+    </form>
+
     <h2>KI-Assistent (Plan auslesen, Angebote einlesen)</h2>
     <form class="karte form" id="ki-form">
       <p class="klein" id="ki-status">Status wird geprüft …</p>
@@ -513,6 +562,41 @@ function ansichtEinstellungen() {
     : !st.paket ? "🟠 Auf dem PC fehlt das KI-Paket – Server einmal mit start-windows.bat neu starten (mit Internet)."
     : st.schluessel ? "🟢 Bereit" : "🟠 Noch kein API-Schlüssel hinterlegt";
   ki.status().then((st) => { const el = $("#ki-status"); if (el) el.textContent = kiText(st); });
+  const mailAnzeigen = (m) => {
+    const form = $("#mail-form");
+    if (!form) return;
+    $("#mail-status").textContent = !m ? "⚪ Server nicht erreichbar – Einstellungen nur möglich, wenn der PC erreichbar ist."
+      : !m.paket ? "🟠 Auf dem PC fehlen die Pakete – Server einmal mit start-windows.bat neu starten (mit Internet)."
+      : !m.aktiv ? "⚪ Aus"
+      : m.fehler ? "🟠 " + m.fehler
+      : `🟢 An – ${m.email}${m.letzterAbruf ? ", zuletzt geprüft " + new Date(m.letzterAbruf).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : ""}${m.laeuft ? " (prüft gerade …)" : ""}`;
+    if (m) {
+      if (!form.email.value) form.email.value = m.email || "";
+      form.aktiv.checked = m.aktiv;
+      $("#mail-verlauf").innerHTML = m.verlauf?.length ? `<p class="leise klein"><b>Zuletzt:</b></p><ul class="mail-verlauf">${m.verlauf.map((v) =>
+        `<li><small class="leise">${new Date(v.zeit).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</small> ${v.betreff ? `<b>${esc(v.betreff)}</b> ` : ""}${esc(v.text)}</li>`).join("")}</ul>` : "";
+    }
+  };
+  ki.mailStatus().then(mailAnzeigen);
+  $("#mail-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target, knopf = f.querySelector("button[type=submit]");
+    knopf.disabled = true; knopf.textContent = "Teste Verbindung …";
+    try {
+      mailAnzeigen(await ki.mailEinstellungen({ email: f.email.value.trim(), passwort: f.passwort.value, aktiv: f.aktiv.checked, tage: f.tage.value }));
+      f.passwort.value = "";
+      knopf.textContent = "✓ Gespeichert";
+    } catch (err) {
+      alert(err.message === "Failed to fetch" ? "Der Server ist nicht erreichbar." : err.message);
+      knopf.textContent = "Speichern & testen";
+    } finally {
+      knopf.disabled = false;
+    }
+  };
+  $("#mail-jetzt").onclick = async () => {
+    mailAnzeigen(await ki.mailPruefen().catch(() => null));
+    setTimeout(() => ki.mailStatus().then(mailAnzeigen), 4000);
+  };
   $("#ki-form").onsubmit = async (e) => {
     e.preventDefault();
     const knopf = e.target.querySelector("button");

@@ -112,7 +112,7 @@ export async function planAuslesen(b) {
   planVorschau(b, erg);
 }
 
-function planVorschau(b, erg) {
+function planVorschau(b, erg, { fertig } = {}) {
   const quelle = { beschriftet: ["im Plan", "gut"], berechnet: ["berechnet", "mittel"], geschaetzt: ["geschätzt", "unsicher"] };
   dialog.innerHTML = `
     <form method="dialog" class="dlg ki-vorschau">
@@ -174,6 +174,7 @@ function planVorschau(b, erg) {
       if (form.umfangAn.checked && x.umfang) await store.speichern({ ...basis, bezeichnung: "Umfang (Sockel/Silikon)", laenge: feldZahl(x.umfang) });
     }
     dialog.close();
+    await fertig?.();
     neuZeichnen();
   };
   dialog.onclose = null;
@@ -201,7 +202,7 @@ function treffer(p) {
     alle.find((a) => a.name.trim().toLowerCase() === p.bezeichnung.trim().toLowerCase()) || null;
 }
 
-function angebotVorschau(b, erg) {
+function angebotVorschau(b, erg, { fertig } = {}) {
   const lieferant = erg.lieferant || "Lieferant";
   const aufschlagStd = zahl(store.getMeta("aufschlag", "20")) ?? 20;
   const pos = erg.positionen.map((p) => {
@@ -304,9 +305,63 @@ function angebotVorschau(b, erg) {
       }
     }
     dialog.close();
+    await fertig?.();
     neuZeichnen();
   };
   dialog.onclose = null;
   info();
   dialog.showModal();
+}
+
+// =====================================================================
+//  Vorschläge aus dem E-Mail-Eingang (vom Server schon ausgewertet)
+// =====================================================================
+export function vorschlagPruefen(b, v) {
+  const fertig = () => store.loeschen(v.id);
+  if (v.art === "plan") {
+    if (!v.daten?.raeume?.length) return alert("In diesem Plan wurden keine Räume erkannt.");
+    planVorschau(b, v.daten, { fertig });
+  } else {
+    if (!v.daten?.positionen?.length) return alert("In diesem Angebot wurden keine Positionen erkannt.");
+    angebotVorschau(b, v.daten, { fertig });
+  }
+}
+
+// Anhang (vom Server) öffnen – PDF/Bild im neuen Tab
+export async function dateiOeffnen(d) {
+  // Am Handy PDFs mit richtigem Namen speichern (die Handy-Browser laden sie ohnehin herunter);
+  // sonst im neuen Tab anzeigen. Das Fenster muss sofort beim Tippen geöffnet werden.
+  const speichern = d.mime === "application/pdf" && matchMedia("(pointer: coarse)").matches;
+  const fenster = speichern ? null : window.open("", "_blank");
+  try {
+    const res = await sync.roh("/api/datei/" + d.id, {}, 60000);
+    if (!res.ok) throw new Error(res.status === 404 ? "Die Datei ist auf dem Server nicht (mehr) vorhanden." : "Fehler " + res.status);
+    const url = URL.createObjectURL(await res.blob());
+    if (fenster) fenster.location = url;
+    else { const a = document.createElement("a"); a.href = url; a.download = d.name || "datei"; a.click(); }
+    setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+  } catch (e) {
+    fenster?.close();
+    alert(e.message === "Failed to fetch" || e.name === "AbortError" ? "Die Datei liegt auf dem Server zu Hause – der ist gerade nicht erreichbar." : e.message);
+  }
+}
+
+// ---------- E-Mail-Eingang: Einstellungen ----------
+export async function mailStatus() {
+  try {
+    const res = await sync.roh("/api/mail/status", {}, 8000);
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+export async function mailEinstellungen(daten) {
+  const res = await sync.roh("/api/mail/einstellungen", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(daten) }, 60000);
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.fehler || "Fehler " + res.status);
+  return j;
+}
+export async function mailPruefen() {
+  const res = await sync.roh("/api/mail/pruefen", { method: "POST" }, 15000);
+  return res.json().catch(() => null);
 }

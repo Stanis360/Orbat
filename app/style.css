@@ -175,6 +175,15 @@ h2 { display: flex; align-items: center; justify-content: space-between; gap: 8p
 .stepper { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--linie); background: var(--karte); font-size: 20px; cursor: pointer; flex-shrink: 0; }
 .auswahl-zeile .menge { width: 56px; min-height: 40px; text-align: center; font-size: 16px; border: 1px solid var(--linie); border-radius: 10px; background: var(--bg); color: var(--text); }
 
+/* ---------- E-Mail-Eingang ---------- */
+.zu-pruefen { margin-bottom: 12px; border-color: var(--akzent); background: color-mix(in srgb, var(--akzent) 8%, var(--karte)); }
+.zu-pruefen .vorschlag { padding: 8px 0; border-top: 1px solid var(--linie); align-items: center; }
+.zu-pruefen .knoepfe { display: inline-flex; gap: 6px; flex-shrink: 0; }
+.kennzahlen .neu-mail { color: var(--akzent); font-weight: 600; }
+.eintrag.datei { cursor: pointer; }
+.mail-verlauf { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
+.mail-verlauf li { margin-bottom: 4px; }
+
 /* ---------- KI-Assistent ---------- */
 .ki-warten { text-align: center; padding: 28px 20px 16px; }
 .kreisel { width: 44px; height: 44px; margin: 0 auto 14px; border-radius: 50%; border: 4px solid var(--linie); border-top-color: var(--akzent); animation: dreh 1s linear infinite; }
