@@ -260,6 +260,17 @@ async function verarbeiten(source, k) {
     });
   }
 
+  // Den Mailtext selbst als Textdatei ablegen (kommt auch in den Kundenordner auf dem PC)
+  {
+    const id = crypto.randomBytes(16).toString("hex");
+    const text = `Von: ${absender}\r\nDatum: ${datum.toLocaleString("de-DE")}\r\nBetreff: ${betreff}\r\nAnhänge: ${anhaenge.map((a) => a.filename).join(", ")}\r\n\r\n${(mail.text || "").replace(/\r?\n/g, "\r\n")}`;
+    fs.writeFileSync(path.join(dateiOrdner, `${id}.txt`), "\ufeff" + text);
+    api.neuerDatensatz({
+      id, typ: "datei", baustelleId: b.id, name: `E-Mail ${datum.toLocaleDateString("sv-SE")} ${betreff}`.replace(/[\\/:*?"<>|]/g, "-").slice(0, 90) + ".txt",
+      mime: "text/plain; charset=utf-8", endung: "txt", groesse: Buffer.byteLength(text), art: "sonstiges", quelle: "E-Mail", betreff, datum: datum.toLocaleDateString("sv-SE"),
+    });
+  }
+
   // Anhänge speichern und Pläne/Angebote auswerten
   const arten = new Map((einordnung.anhaenge || []).map((x) => [x.nr, x.art]));
   const ergebnisse = [];

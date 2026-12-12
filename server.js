@@ -25,6 +25,7 @@ const FOTO_ORDNER = path.join(DATEN_ORDNER, "fotos");
 const MAX_SICHERUNGEN = 30;
 const ki = require("./ki");
 const mail = require("./mail");
+const ordner = require("./ordner");
 
 fs.mkdirSync(FOTO_ORDNER, { recursive: true });
 ki.init(DATEN_ORDNER);
@@ -52,6 +53,7 @@ function speichern() {
     fs.writeFileSync(tmp, JSON.stringify(bestand));
     fs.renameSync(tmp, DATEI);
     tagesSicherung();
+    ordner.bald();
   }, 300);
 }
 
@@ -170,6 +172,20 @@ const server = http.createServer(async (req, res) => {
         return antwort(res, 400, { fehler: String(e.message || e) });
       }
     }
+    // ---------- Kundenordner auf dem PC ----------
+    if (url.pathname === "/api/ordner/status") return antwort(res, 200, ordner.status());
+    if (url.pathname === "/api/ordner/einstellungen" && req.method === "POST") {
+      try {
+        return antwort(res, 200, ordner.einstellungen(JSON.parse((await body(req)).toString("utf8"))));
+      } catch (e) {
+        return antwort(res, 400, { fehler: e.message });
+      }
+    }
+    if (url.pathname === "/api/ordner/abgleichen" && req.method === "POST") {
+      await ordner.abgleichen();
+      return antwort(res, 200, ordner.status());
+    }
+
     // ---------- E-Mail-Eingang ----------
     if (url.pathname === "/api/mail/status") return antwort(res, 200, mail.status());
     if (url.pathname === "/api/mail/einstellungen" && req.method === "POST") {
@@ -234,6 +250,7 @@ const server = http.createServer(async (req, res) => {
           fs.writeFileSync(fotoDatei(id) + ".tmp", daten);
           fs.renameSync(fotoDatei(id) + ".tmp", fotoDatei(id));
           console.log(`${new Date().toLocaleTimeString("de-DE")}  Foto empfangen (${Math.round(daten.length / 1024)} KB)`);
+          ordner.bald();
           return antwort(res, 200, { ok: true });
         } catch (e) {
           return antwort(res, 400, { fehler: String(e.message || e) });
@@ -260,6 +277,10 @@ const server = http.createServer(async (req, res) => {
 });
 
 mail.init({ datenOrdner: DATEN_ORDNER, neuerDatensatz, aendern, alle: () => Object.values(bestand.records) });
+ordner.init({
+  datenOrdner: DATEN_ORDNER, dateiOrdner: path.join(DATEN_ORDNER, "dateien"), alle: () => Object.values(bestand.records),
+  neuerDatensatz, fotoDatei, dateiPfad: mail.dateiPfad,
+});
 
 server.listen(PORT, "0.0.0.0", () => {
   const adressen = Object.values(os.networkInterfaces()).flat()
@@ -272,6 +293,8 @@ server.listen(PORT, "0.0.0.0", () => {
   const k = ki.status();
   console.log(`  KI-Assistent:         ${!k.paket ? "Paket fehlt (npm install)" : k.schluessel ? "bereit" : "kein API-Schlüssel (in der App unter ⚙ eintragen)"}`);
   const m = mail.status();
+  const o = ordner.status();
+  console.log(`  Kundenordner:         ${o.aktiv ? o.wurzel : "aus"}`);
   console.log(`  E-Mail-Eingang:       ${!m.paket ? "Paket fehlt (npm install)" : m.aktiv ? "an (" + m.email + ", alle 5 Minuten)" : "aus"}`);
   console.log("\n  Fenster offen lassen. Beenden mit Strg+C.\n");
 });

@@ -36,6 +36,12 @@ Sobald ein Gerät den **kleinen Server auf deinem PC zu Hause** erreicht, gleich
   - Die Einleitungszeile (z.B. „Liefern und verlegen der Wand- und Bodenfliesen für das Bad“) stellst du pro Baustelle ein.
   - **MwSt. pro Baustelle**: Standard, 0 % (z.B. Firmen), 4 %, 5 %, 10 % oder 22 %. Bei 0 % erscheint automatisch dein **Hinweistext** aus den Firmendaten, z.B. der Vermerk zur Umkehr der Steuerschuldnerschaft. Den Wortlaut nimm vom Steuerberater.
   - Deine **Firmendaten** trägst du einmal unter ⚙ Einstellungen ein. Sie werden auf alle Geräte synchronisiert.
+- **Kundenordner auf dem PC** (optional): Für jede Baustelle entsteht ein Ordner **Kunde\Baustelle** mit:
+  - **Fotos** (alle Fotos aus der App)
+  - **Dokumente** (Anhänge und Texte aus E-Mails sowie alles, was man am PC hineinlegt)
+  - einer **Infos.txt** mit Kunde, Adresse, Telefon, Baugenehmigung und Notizen
+
+  Dateien, die man am PC in einen Baustellen-Ordner legt, erscheinen in der App unter „Anhänge“. Benennt man eine Baustelle um, wandert der Ordner mit. Es wird nie etwas gelöscht: Was man in der App löscht, kommt nach **_Gelöscht**.
 - **KI-Assistent** (optional, braucht einen eigenen Anthropic-API-Schlüssel):
   - **📐 Plan auslesen** (Reiter Maße): Foto oder PDF eines Grundrisses hochladen. Die KI liest je Raum **Bodenfläche, Umfang** und, wenn vorhanden, die **Raumhöhe** aus. Daraus werden die Maße **Boden**, **Wände** (Umfang × Höhe) und **Umfang** (für Sockel/Silikon).
   - **📄 Lieferanten-Angebot einlesen** (Reiter Material): das PDF oder Foto eines Angebots, z.B. von Innerhofer, hochladen. Die Positionen kommen mit Menge, Einheit und deinem Nettopreis. Gefundene Artikel aus deiner Preisliste bekommen deinen Kundenpreis, alle anderen Einkauf + Aufschlag. Übernehmen lassen sie sich **einzeln** oder als **eine Position „Material laut …“**.
@@ -136,6 +142,18 @@ Das gleiche Passwort trägst du dann in der App unter **⚙ Einstellungen → Sy
 - Eine Auswertung dauert meist 20 Sekunden bis 2 Minuten und kostet je nach Umfang meist **wenige Cent**. Was du verbraucht hast, siehst du in der Anthropic Console.
 - Die KI kann sich verlesen. Prüf die Vorschau, vor allem bei Plänen ohne beschriftete Raumflächen. Die Vorschau zeigt, ob ein Wert **im Plan stand**, **berechnet** oder nur **geschätzt** wurde.
 
+## Kundenordner einrichten (optional)
+
+1. In der App **⚙ Einstellungen → Kundenordner auf dem PC** einen Ordner angeben, z.B. `C:\Kunden`. Am besten einen neuen, leeren Ordner nehmen.
+   - Tipp: Liegt der Ordner in **OneDrive** oder **Google Drive**, ist alles zusätzlich in der Cloud gesichert.
+2. Häkchen bei **„Kundenordner an“** setzen und **Speichern** antippen.
+3. Fertig. Der Abgleich läuft nach jeder Änderung und zusätzlich alle 5 Minuten. Neue Dateien vom PC übernimmt die App nach ca. 10 Sekunden Wartezeit, damit sie fertig kopiert sind. **Jetzt abgleichen** startet den Abgleich sofort.
+
+**Gut zu wissen:**
+- Löschst du **am PC** eine Datei, legt die App sie nicht wieder an. In der App bleibt sie aber erhalten.
+- Löschst du etwas **in der App**, wird die Datei am PC nach `_Gelöscht` verschoben.
+- Dateien bis 50 MB werden übernommen. Unterordner bis 2 Ebenen tief werden berücksichtigt, außer Ordner, die mit `_` beginnen.
+
 ## E-Mail-Eingang einrichten (optional)
 
 Voraussetzung: Der KI-Assistent ist eingerichtet (siehe oben).
@@ -189,6 +207,7 @@ app/js/fotos.js      Fotos verkleinern, Vollbild-Ansicht
 app/js/preise.js     Preisliste, Stundensätze, Material + Bestellstatus, Bestellliste
 app/js/dokument.js   Angebot / Rechnung, Firmendaten
 app/js/ki.js         KI-Assistent: Plan auslesen, Lieferanten-Angebot einlesen (Vorschau + Übernahme)
+ordner.js            Kundenordner auf dem PC (Fotos, Dokumente, Infos.txt; neue Dateien vom PC → Anhänge)
 mail.js              E-Mail-Eingang (Gmail per IMAP, nur lesen) → Baustelle, Anhänge, Vorschläge
 ki.js                KI-Auswertung auf dem Server (Claude, Anthropic-SDK), Schlüssel in daten/ki.json
 app/js/ui.js         Gemeinsame Hilfen (Formular-Dialog, Formatierung)

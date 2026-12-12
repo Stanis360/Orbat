@@ -331,7 +331,8 @@ export function vorschlagPruefen(b, v) {
 export async function dateiOeffnen(d) {
   // Am Handy PDFs mit richtigem Namen speichern (die Handy-Browser laden sie ohnehin herunter);
   // sonst im neuen Tab anzeigen. Das Fenster muss sofort beim Tippen geöffnet werden.
-  const speichern = d.mime === "application/pdf" && matchMedia("(pointer: coarse)").matches;
+  const anzeigbar = /^image\/(jpeg|png|webp|gif)/.test(d.mime || "") || /^text\/plain/.test(d.mime || "") || d.mime === "application/pdf";
+  const speichern = !anzeigbar || (d.mime === "application/pdf" && matchMedia("(pointer: coarse)").matches);
   const fenster = speichern ? null : window.open("", "_blank");
   try {
     const res = await sync.roh("/api/datei/" + d.id, {}, 60000);
@@ -365,3 +366,14 @@ export async function mailPruefen() {
   const res = await sync.roh("/api/mail/pruefen", { method: "POST" }, 15000);
   return res.json().catch(() => null);
 }
+
+// ---------- Kundenordner auf dem PC ----------
+async function ordnerAnfrage(pfad, daten) {
+  const res = await sync.roh(pfad, daten ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(daten) } : {}, 120000);
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.fehler || "Fehler " + res.status);
+  return j;
+}
+export const ordnerStatus = () => ordnerAnfrage("/api/ordner/status").catch(() => null);
+export const ordnerEinstellungen = (daten) => ordnerAnfrage("/api/ordner/einstellungen", daten);
+export const ordnerAbgleichen = () => ordnerAnfrage("/api/ordner/abgleichen", {});

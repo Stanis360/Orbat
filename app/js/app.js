@@ -195,7 +195,7 @@ function tabInfo(b, ziel) {
     </div>
     ${dateien.length ? `<h2>Anhänge (${dateien.length})</h2>
     <div class="liste">${dateien.map((d) => `<div class="karte eintrag datei" data-datei="${d.id}" role="button" tabindex="0">
-      <div class="zeile"><b>${d.mime === "application/pdf" ? "📄" : "🖼"} ${esc(d.name)}</b><button class="mini" data-datei-weg="${d.id}" aria-label="Löschen">🗑</button></div>
+      <div class="zeile"><b>${d.mime === "application/pdf" ? "📄" : /^image\//.test(d.mime || "") ? "🖼" : /^text\//.test(d.mime || "") ? "📝" : "📎"} ${esc(d.name)}</b><button class="mini" data-datei-weg="${d.id}" aria-label="Löschen">🗑</button></div>
       <div class="leise klein">${esc([{ plan: "Plan", angebot: "Angebot" }[d.art], d.quelle && `aus ${d.quelle}`, d.datum && datum(d.datum), d.groesse && Math.round(d.groesse / 1024) + " KB"].filter(Boolean).join(" · "))}</div>
     </div>`).join("")}</div>` : ""}
     <div class="knopfreihe">
@@ -508,6 +508,18 @@ function ansichtEinstellungen() {
       <div class="knopfreihe"><button class="btn" type="submit">Speichern</button></div>
     </form>
 
+    <h2>Kundenordner auf dem PC</h2>
+    <form class="karte form" id="ordner-form">
+      <p class="klein" id="ordner-status">Status wird geprüft …</p>
+      <p class="leise klein">Auf dem PC mit dem Server entsteht für jede Baustelle ein Ordner <b>Kunde\Baustelle</b> mit den Unterordnern
+        <b>Fotos</b> (alle Fotos aus der App) und <b>Dokumente</b> (Anhänge aus E-Mails usw.) und einer <b>Infos.txt</b>.
+        Dateien, die du am PC in einen Baustellen-Ordner legst, erscheinen in der App unter „Anhänge“.
+        Es wird nie etwas gelöscht – Gelöschtes kommt in den Ordner „_Gelöscht“. Am besten einen neuen, leeren Ordner wählen.</p>
+      <label class="feld"><span>Ordner auf dem PC</span><input name="wurzel" autocomplete="off" placeholder="z.B. C:\Kunden"></label>
+      <label class="feld check"><input type="checkbox" name="aktiv"><span>Kundenordner an</span></label>
+      <div class="knopfreihe"><button class="btn" type="submit">Speichern</button><button class="btn" type="button" id="ordner-jetzt">Jetzt abgleichen</button></div>
+    </form>
+
     <h2>E-Mail-Eingang (Gmail)</h2>
     <form class="karte form" id="mail-form">
       <p class="klein" id="mail-status">Status wird geprüft …</p>
@@ -580,6 +592,35 @@ function ansichtEinstellungen() {
     }
   };
   ki.mailStatus().then(mailAnzeigen);
+  const ordnerAnzeigen = (o) => {
+    const form = $("#ordner-form");
+    if (!form) return;
+    $("#ordner-status").textContent = !o ? "⚪ Server nicht erreichbar – Einstellungen nur möglich, wenn der PC erreichbar ist."
+      : !o.aktiv ? "⚪ Aus"
+      : o.fehler ? "🟠 " + o.fehler
+      : `🟢 An – ${o.wurzel}${o.letzterLauf ? ", zuletzt abgeglichen " + new Date(o.letzterLauf).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : ""}` +
+        (o.zaehler && (o.zaehler.fotos || o.zaehler.dokumente || o.zaehler.importiert) ? ` (neu: ${o.zaehler.fotos} Fotos, ${o.zaehler.dokumente} Dokumente, ${o.zaehler.importiert} vom PC)` : "");
+    if (o) {
+      if (!form.wurzel.value) form.wurzel.value = o.wurzel || "";
+      form.wurzel.placeholder = o.vorschlag || form.wurzel.placeholder;
+      form.aktiv.checked = o.aktiv;
+    }
+  };
+  ki.ordnerStatus().then(ordnerAnzeigen);
+  $("#ordner-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const f = e.target, knopf = f.querySelector("button[type=submit]");
+    try {
+      ordnerAnzeigen(await ki.ordnerEinstellungen({ wurzel: f.wurzel.value.trim(), aktiv: f.aktiv.checked }));
+      knopf.textContent = "✓ Gespeichert";
+      setTimeout(() => ki.ordnerStatus().then(ordnerAnzeigen), 3000);
+    } catch (err) {
+      alert(err.message === "Failed to fetch" ? "Der Server ist nicht erreichbar." : err.message);
+    }
+  };
+  $("#ordner-jetzt").onclick = async () => {
+    try { ordnerAnzeigen(await ki.ordnerAbgleichen()); } catch (err) { alert(err.message); }
+  };
   $("#mail-form").onsubmit = async (e) => {
     e.preventDefault();
     const f = e.target, knopf = f.querySelector("button[type=submit]");
