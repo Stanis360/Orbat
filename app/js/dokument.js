@@ -53,6 +53,26 @@ export function positionen(b, { stundenZusammen }) {
   return pos;
 }
 
+// Beträge wie auf dem Dokument: Summen je Block (Material / Arbeit), Nachlass in % je Block, MwSt.
+// Positionen ohne Kundenpreis (z.B. Verbrauchsmaterial wie Silikon-Tuben) kommen nicht aufs Dokument.
+const r2 = (n) => Math.round(n * 100) / 100;
+export function betraege(b) {
+  const satz = preise.mwst(b);
+  const allePos = positionen(b, { stundenZusammen: store.getMeta("stundenZusammen", false) });
+  const pos = allePos.filter((p) => p.preis != null);
+  const nachlass = { material: zahl(b.nachlassMaterial) || 0, arbeit: zahl(b.nachlassArbeit) || 0 };
+  const summe = {}, rabatt = {};
+  for (const k of Object.keys(preise.ARTEN)) {
+    summe[k] = r2(pos.filter((p) => p.art === k).reduce((a, p) => a + p.menge * p.preis, 0));
+    rabatt[k] = r2((summe[k] * nachlass[k]) / 100);
+  }
+  const waren = r2(Object.values(summe).reduce((a, x) => a + x, 0));
+  const rabatte = r2(Object.values(rabatt).reduce((a, x) => a + x, 0));
+  const netto = r2(waren - rabatte);
+  const steuer = r2((netto * satz) / 100);
+  return { satz, allePos, pos, nachlass, summe, rabatt, waren, rabatte, netto, steuer, brutto: r2(netto + steuer) };
+}
+
 // Satz für die Rechnung in SuperBill, mit Platzhaltern aus den Firmendaten
 // Ist für die Baustelle ein eigener Satz gespeichert, wird der genommen.
 export function satzFuerRechnung(f, b, nummer, datumText, einleitung, nurVorlage = false) {
@@ -81,21 +101,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   const spalten = ohneUst ? 6 : 7;
   const zusammen = store.getMeta("stundenZusammen", false);
   const aufteilen = store.getMeta("aufteilen", true);
-  // Positionen ohne Kundenpreis (z.B. Verbrauchsmaterial wie Silikon-Tuben) kommen nicht aufs Dokument
-  const allePos = positionen(b, { stundenZusammen: zusammen });
-  const pos = allePos.filter((p) => p.preis != null);
-  // Summen je Block (Material / Arbeit) und Nachlass in % je Block
-  const r2 = (n) => Math.round(n * 100) / 100;
-  const nachlass = { material: zahl(b.nachlassMaterial) || 0, arbeit: zahl(b.nachlassArbeit) || 0 };
-  const summe = {}, rabatt = {};
-  for (const k of Object.keys(preise.ARTEN)) {
-    summe[k] = r2(pos.filter((p) => p.art === k).reduce((a, p) => a + p.menge * p.preis, 0));
-    rabatt[k] = r2((summe[k] * nachlass[k]) / 100);
-  }
-  const waren = r2(Object.values(summe).reduce((a, x) => a + x, 0));
-  const rabatte = r2(Object.values(rabatt).reduce((a, x) => a + x, 0));
-  const netto = r2(waren - rabatte);
-  const steuer = r2((netto * satz) / 100);
+  const { allePos, pos, nachlass, summe, rabatt, waren, rabatte, netto, steuer } = betraege(b);
   const nachlassZeile = (k) => (rabatt[k] ? `<tr class="dok-nachlass"><td colspan="5">abzgl. ${fmt(nachlass[k])} % Nachlass auf ${preise.ARTEN[k]}</td><td class="r">-${z2(rabatt[k])}</td>${leerTd}</tr>` : "");
   const sk = schluesselVon(art);
   const nummer = b[`${sk}Nr`] || String(nr(sk));
@@ -240,6 +246,8 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   form.zusammen.onchange = async () => { await store.setMeta("stundenZusammen", form.zusammen.checked); ansicht(kopf, inhalt, id, art); };
   form.onsubmit = (e) => e.preventDefault();
   inhalt.querySelectorAll("[data-kopie]").forEach((k) => (k.onclick = async () => {
+    // Wer den SuperBill-Text kopiert, schreibt gerade die Rechnung: Nummer, Datum und Betrag merken
+    festhalten();
     const el = $("#" + k.dataset.kopie);
     const t = el.value ?? el.textContent;
     try { await navigator.clipboard.writeText(t); k.textContent = "✓ Kopiert"; } catch { prompt("Zum Kopieren:", t); }
@@ -254,12 +262,16 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   $("#kunde-fehlt")?.addEventListener("click", (e) => { e.preventDefault(); $("#kunde").click(); });
   $("#kunde").onclick = () => kundeBearbeiten(store.get(id)).then(() => ansicht(kopf, inhalt, id, art));
   // Nummer und Datum beim ersten Drucken/Ablegen festhalten und den Zähler weiterzählen
+  // Dazu den Betrag merken (für die Übersicht „Was ist offen?“): Angebot netto, Rechnung mit MwSt.
   const festhalten = async () => {
     const akt = store.get(id);
+    const betrag = istAngebot ? netto : r2(netto + steuer);
     if (!akt[`${sk}Nr`]) {
-      await store.speichern({ ...akt, [`${sk}Nr`]: nummer, [`${sk}Datum`]: dokDatum });
+      await store.speichern({ ...akt, [`${sk}Nr`]: nummer, [`${sk}Datum`]: dokDatum, [`${sk}Betrag`]: betrag });
       const n = zahl(nummer);
       if (n != null && n >= nr(sk)) await firmaSpeichern({ [`nr_${sk}`]: String(n + 1) });
+    } else if (akt[`${sk}Betrag`] !== betrag) {
+      await store.speichern({ ...akt, [`${sk}Betrag`]: betrag });
     }
   };
   const titel = istAufstellung ? `Aufstellung ${dokDatum} – ${b.name}` : `${ARTEN[art]} ${nummer} – ${b.name}`;

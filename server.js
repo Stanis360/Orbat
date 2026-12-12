@@ -28,6 +28,7 @@ const mail = require("./mail");
 const ordner = require("./ordner");
 const pdf = require("./pdf");
 const cloud = require("./cloud");
+const update = require("./update");
 
 fs.mkdirSync(FOTO_ORDNER, { recursive: true });
 ki.init(DATEN_ORDNER);
@@ -50,13 +51,16 @@ if (fs.existsSync(DATEI)) {
 let speichernGeplant = null;
 function speichern() {
   clearTimeout(speichernGeplant);
-  speichernGeplant = setTimeout(() => {
-    const tmp = DATEI + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify(bestand));
-    fs.renameSync(tmp, DATEI);
-    tagesSicherung();
-    ordner.bald();
-  }, 300);
+  speichernGeplant = setTimeout(jetztSpeichern, 300);
+}
+function jetztSpeichern() {
+  clearTimeout(speichernGeplant);
+  speichernGeplant = null;
+  const tmp = DATEI + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(bestand));
+  fs.renameSync(tmp, DATEI);
+  tagesSicherung();
+  ordner.bald();
 }
 
 // Einmal pro Tag eine Kopie in daten/sicherungen/ ablegen, die letzten 30 behalten
@@ -174,6 +178,35 @@ const server = http.createServer(async (req, res) => {
         return antwort(res, 400, { fehler: String(e.message || e) });
       }
     }
+    // ---------- Update per Knopfdruck ----------
+    if (url.pathname === "/api/update/status") return antwort(res, 200, update.status());
+    if (url.pathname === "/api/update/einstellungen" && req.method === "POST") {
+      try {
+        return antwort(res, 200, await update.einstellungen(JSON.parse((await body(req)).toString("utf8"))));
+      } catch (e) {
+        return antwort(res, 400, { fehler: e.message, ...update.status() });
+      }
+    }
+    if (url.pathname === "/api/update/pruefen" && req.method === "POST") {
+      try {
+        await update.pruefen();
+        return antwort(res, 200, update.status());
+      } catch (e) {
+        return antwort(res, 400, { fehler: e.message, ...update.status() });
+      }
+    }
+    if (url.pathname === "/api/update/installieren" && req.method === "POST") {
+      try {
+        const erg = await update.installieren();
+        console.log(`${new Date().toLocaleTimeString("de-DE")}  Update über die App installiert`);
+        antwort(res, 200, erg);
+        if (erg.neustart) setTimeout(() => update.neuStarten(), 500);
+        return;
+      } catch (e) {
+        return antwort(res, 400, { fehler: e.message });
+      }
+    }
+
     // ---------- Sicherung in die Cloud ----------
     if (url.pathname === "/api/cloud/status") return antwort(res, 200, cloud.status());
     if (url.pathname === "/api/cloud/einstellungen" && req.method === "POST") {
@@ -315,12 +348,24 @@ const server = http.createServer(async (req, res) => {
 
 mail.init({ datenOrdner: DATEN_ORDNER, neuerDatensatz, aendern, alle: () => Object.values(bestand.records) });
 cloud.init({ datenOrdner: DATEN_ORDNER, datenDatei: DATEI });
+update.init({ wurzel: __dirname, datenOrdner: DATEN_ORDNER, vorBeenden: () => { if (speichernGeplant) jetztSpeichern(); } });
 pdf.init({ appOrdner: APP_ORDNER, dateiOrdner: path.join(DATEN_ORDNER, "dateien"), alle: () => Object.values(bestand.records), neuerDatensatz, aendern });
 ordner.init({
   datenOrdner: DATEN_ORDNER, dateiOrdner: path.join(DATEN_ORDNER, "dateien"), alle: () => Object.values(bestand.records),
   neuerDatensatz, fotoDatei, dateiPfad: mail.dateiPfad,
 });
 
+// Nach einem Update läuft der alte Server evtl. noch ein paar Sekunden – dann kurz warten
+let startVersuche = 0;
+server.on("error", (e) => {
+  if (e.code === "EADDRINUSE" && ++startVersuche <= 20) {
+    if (startVersuche === 1) console.log(`  Port ${PORT} ist noch belegt – warte kurz …`);
+    return setTimeout(() => server.listen(PORT, "0.0.0.0"), 1000);
+  }
+  if (e.code === "EADDRINUSE") console.error(`\n  FEHLER: Port ${PORT} ist belegt – läuft der Server schon in einem anderen Fenster?\n`);
+  else console.error(e);
+  process.exit(1);
+});
 server.listen(PORT, "0.0.0.0", () => {
   const adressen = Object.values(os.networkInterfaces()).flat()
     .filter((a) => a && a.family === "IPv4" && !a.internal).map((a) => a.address);
@@ -339,5 +384,7 @@ server.listen(PORT, "0.0.0.0", () => {
   const o = ordner.status();
   console.log(`  Kundenordner:         ${o.aktiv ? o.wurzel : "aus"}`);
   console.log(`  E-Mail-Eingang:       ${!m.paket ? "Paket fehlt (npm install)" : m.aktiv ? "an (" + m.email + ", alle 5 Minuten)" : "aus"}`);
+  const u = update.status();
+  console.log(`  Version:              ${u.installiert ? new Date(u.installiert.datum).toLocaleDateString("de-DE") + " – " + u.installiert.nachricht.slice(0, 60) : "unbekannt"}`);
   console.log("\n  Fenster offen lassen. Beenden mit Strg+C.\n");
 });

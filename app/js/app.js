@@ -6,6 +6,8 @@ import * as preise from "./preise.js";
 import * as dokument from "./dokument.js";
 import * as ki from "./ki.js";
 import { diktieren } from "./diktat.js";
+import * as update from "./update.js";
+import * as offen from "./offen.js";
 import { $, esc, zahl, fmt, euro, heute, datum, nachDatum, formular, herunterladen, dialog } from "./ui.js";
 
 const inhalt = $("#inhalt");
@@ -85,9 +87,12 @@ function ansichtListe() {
     .sort((a, b) => (a.status === "laufend" ? 0 : 1) - (b.status === "laufend" ? 0 : 1) || b.updatedAt - a.updatedAt);
 
   const bestellen = store.liste("material", (m) => m.status === "zu_bestellen" && store.get(m.baustelleId)).length;
+  const offenZahl = offen.zaehler();
   inhalt.innerHTML = `
-    <div class="knopfreihe oben">
+    ${update.verfuegbar() ? `<a class="update-hinweis" href="#/einstellungen/update">🔄 Neue Version der App verfügbar – hier tippen zum Installieren</a>` : ""}
+    <div class="knopfreihe oben startknoepfe">
       <button class="btn" id="diktieren">🎤 Diktieren</button>
+      <a class="btn ${offenZahl ? "hinweis-btn" : ""}" href="#/offen">📌 Offen${offenZahl ? ` <span class="zaehler">${offenZahl}</span>` : ""}</a>
       <a class="btn" href="#/preise">📋 Preisliste</a>
       <a class="btn ${bestellen ? "hinweis-btn" : ""}" href="#/bestellen">🛒 Bestellungen${bestellen ? ` <span class="zaehler">${bestellen}</span>` : ""}</a>
     </div>
@@ -192,6 +197,8 @@ function tabInfo(b, ziel) {
       ${b.beginn ? `<div class="zeile"><span class="leise">Beginn</span><span>${datum(b.beginn)}</span></div>` : ""}
       ${b.ende ? `<div class="zeile"><span class="leise">Fertig bis</span><span>${datum(b.ende)}</span></div>` : ""}
       <div class="zeile"><span class="leise">MwSt.</span><span>${fmt(preise.mwst(b))} %${b.mwst ? "" : " (Standard)"}</span></div>
+      ${b.angebotNr ? `<div class="zeile"><span class="leise">Angebot</span><span>Nr. ${esc(b.angebotNr)}${b.angebotDatum ? " vom " + datum(b.angebotDatum) : ""} · ${b.angebotAntwort === "angenommen" || b.rechnungNr ? "angenommen" : b.angebotAntwort === "abgelehnt" ? "abgelehnt" : b.angebotGesendet ? "gesendet, keine Antwort" : "noch nicht gesendet"}</span></div>` : ""}
+      ${b.rechnungNr ? `<div class="zeile"><span class="leise">Rechnung</span><span>Nr. ${esc(b.rechnungNr)}${b.rechnungBetrag != null ? " · " + euro(b.rechnungBetrag) : ""} · ${b.bezahlt ? "bezahlt am " + datum(b.bezahlt) : `<b class="warn">offen</b> <button class="btn klein-btn" id="bezahlt">✓ Bezahlt</button>`}</span></div>` : ""}
       ${b.baugenehmigung ? `<div class="zeile"><span class="leise">Baugenehmigung</span><span>${esc(b.baugenehmigung)}</span></div>` : ""}
       ${b.bauparzelle ? `<div class="zeile"><span class="leise">Bauparzelle</span><span>${esc(b.bauparzelle)}</span></div>` : ""}
       ${b.notiz ? `<div class="notiz">${esc(b.notiz)}</div>` : ""}
@@ -209,6 +216,7 @@ function tabInfo(b, ziel) {
     </div>`;
   $("#bearbeiten").onclick = () => baustelleBearbeiten(b);
   $("#diktieren-b").onclick = () => diktieren(b.id);
+  $("#bezahlt")?.addEventListener("click", async () => { await store.speichern({ ...store.get(b.id), bezahlt: heute() }); zeigen(); });
   ziel.querySelectorAll("[data-pruefen]").forEach((el) => (el.onclick = () => ki.vorschlagPruefen(b, store.get(el.dataset.pruefen))));
   ziel.querySelectorAll("[data-verwerfen]").forEach((el) => (el.onclick = async () => {
     if (!confirm("Diesen Vorschlag verwerfen? Der Anhang selbst bleibt erhalten.")) return;
@@ -506,6 +514,8 @@ function ansichtEinstellungen() {
       <div class="knopfreihe"><button class="btn primaer" type="submit">Speichern &amp; jetzt synchronisieren</button></div>
     </form>
 
+    ${update.bereichHtml()}
+
     <h2>Allgemein</h2>
     <form class="karte form" id="allg-form">
       <label class="feld"><span>Mein Name (Vorschlag bei Stunden)</span><input name="name" value="${esc(store.getMeta("name", ""))}"></label>
@@ -589,6 +599,7 @@ function ansichtEinstellungen() {
     ansichtEinstellungen();
   };
   dokument.firmaVerknuepfen();
+  update.verknuepfen();
   const kiText = (st) => !st ? "⚪ Server nicht erreichbar – der Status kann nur geprüft werden, wenn der PC erreichbar ist."
     : !st.paket ? "🟠 Auf dem PC fehlt das KI-Paket – Server einmal mit start-windows.bat neu starten (mit Internet)."
     : st.schluessel ? "🟢 Bereit" : "🟠 Noch kein API-Schlüssel hinterlegt";
@@ -746,7 +757,8 @@ function zeigen() {
   if (teile[0] === "b" && teile[1]) ansichtBaustelle(teile[1], teile[2]);
   else if (teile[0] === "plan" && teile[1]) ansichtPlan(teile[1]);
   else if (teile[0] === "bericht" && teile[1]) ansichtBericht(teile[1]);
-  else if (teile[0] === "einstellungen") ansichtEinstellungen();
+  else if (teile[0] === "einstellungen") { ansichtEinstellungen(); if (teile[1] === "update") setTimeout(() => $("#update-bereich")?.scrollIntoView(), 0); }
+  else if (teile[0] === "offen") offen.ansicht(kopf, inhalt);
   else if (teile[0] === "preise") preise.ansichtPreisliste(kopf, inhalt, teile[1] || "material");
   else if (teile[0] === "dok" && teile[1]) dokument.ansicht(kopf, inhalt, teile[1], teile[2]);
   else if (teile[0] === "bestellen") preise.ansichtBestellen(kopf, inhalt);
@@ -782,5 +794,7 @@ dialog.addEventListener("close", () => { if (neuZeichnenAusstehend && !aktueller
   ki.init({ zeigen });
   zeigen();
   sync.starten();
+  // Gibt es eine neue Version? Dann auf der Startseite einen Hinweis zeigen
+  update.status().then((s) => { if (s?.verfuegbar && /^#?\/?$/.test(location.hash)) zeigen(); });
   if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

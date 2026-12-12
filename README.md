@@ -59,6 +59,12 @@ Sobald ein Gerät den **kleinen Server auf deinem PC zu Hause** erreicht, gleich
   - Pläne und Angebote sind schon ausgewertet und warten unter **„📥 Aus E-Mail – zu prüfen“**. Prüfen öffnet die Vorschau, dort änderst du alles und übernimmst es.
   - Werbung, Newsletter, Rechnungen und Mails ohne Anhang werden ignoriert.
   - **Mails von Lieferanten** (vorbelegt: Innerhofer, Bauexpert; die Liste lässt sich in den Einstellungen ändern): Kunde ist der **Endkunde aus dem Dokument** (Kommission, Bauvorhaben, Objekt, Lieferadresse …), nie der Lieferant und nie die eigene Firma. Ist kein Endkunde erkennbar, entsteht eine Baustelle „Angebot … vom …“ mit dem Hinweis, den Kunden einzutragen.
+- **📌 Was ist offen?** (Startseite, die Zahl zeigt, was gerade etwas von dir braucht):
+  - **Angebote ohne Antwort**: jedes gedruckte, abgelegte oder gesendete Angebot mit Betrag und Datum. Nach **10 Tagen** ohne Antwort wird es markiert. **📧 Nachfassen** schickt eine freundliche Nachfrage mit dem Angebot als PDF. Mit **✓ Angenommen** oder **✕ Abgelehnt** ist es erledigt, und sobald eine Rechnung zur Baustelle existiert, gilt das Angebot ohnehin als angenommen.
+  - **Fertig, aber noch keine Rechnung**: Baustellen mit Status „Fertig“, für die noch nichts abgerechnet ist. Hast du die Rechnung direkt in SuperBill geschrieben, tippst du auf **✓ Schon abgerechnet**. Auch das Kopieren der Beträge im Bereich „Für SuperBill“ merkt sich die Rechnung.
+  - **Rechnungen offen** mit Gesamtsumme. Nach **30 Tagen** wird eine Rechnung markiert. **✓ Bezahlt** hakt sie ab (geht auch in der Baustelle), **📧 Zahlungserinnerung** schickt eine höfliche Erinnerung mit Rechnung bzw. Aufstellung als PDF und deiner IBAN.
+  - **Nachkalkulation** pro Baustelle: Umsatz netto (mit Nachlass) minus Material-Einkauf, geteilt durch die Arbeitsstunden, also **was dir pro Stunde wirklich bleibt**. Gibt es ein Angebot, siehst du, wie weit der jetzige Stand davon abweicht. Fehlen Einkaufspreise, weist die App darauf hin.
+- **🔄 Update per Knopfdruck** (⚙ Einstellungen → Update): Gibt es eine neue Version, erscheint auf der Startseite ein Hinweis mit der Liste der Änderungen. **„Jetzt installieren“** lädt sie herunter, tauscht die Programmdateien aus und startet den Server neu (das Server-Fenster öffnet sich neu). Daten, Fotos und Zugangsdaten im Ordner `daten` bleiben unberührt. Die ersetzten Dateien landen zur Sicherheit in `daten\update-vorher`.
 - **Bericht** pro Baustelle zum Drucken oder als PDF: Arbeitszeit und Material mit Kundenpreisen, Summe netto, MwSt. und brutto. Dazu kommen Maße, Grundrisse und auf Wunsch Fotos. Die Preise lassen sich ausblenden, z.B. für einen reinen Leistungsnachweis. Den MwSt.-Satz stellst du unter ⚙ ein (Standard 20 %).
 - **Export** aller Stunden und des Materials als CSV für Excel. Außerdem gibt es eine **Sicherung** als Datei, und der Server legt jeden Tag automatisch eine Sicherung an.
 
@@ -75,6 +81,7 @@ Oben rechts siehst du immer den Sync-Stand:
 2. Die App herunterladen: auf GitHub in diesem Repository **„<> Code“ → „Download ZIP“** klicken, die ZIP-Datei mit Rechtsklick
    → **„Alle extrahieren…“** entpacken und den Ordner dorthin kopieren, wo er bleiben soll, z.B. nach `C:\Baustellen`.
    Bei einem Update die neuen Dateien einfach darüberkopieren. Der Ordner `daten` mit deinen Daten bleibt dabei erhalten.
+   Bequemer geht es mit dem **Update per Knopfdruck** (siehe unten).
 3. **Windows:** Doppelklick auf `start-windows.bat`.
    **Mac/Linux:** `./start.sh` ausführen.
 4. Im Fenster stehen dann die Adressen, z.B.:
@@ -147,6 +154,24 @@ Das gleiche Passwort trägst du dann in der App unter **⚙ Einstellungen → Sy
 - Pläne und Angebote werden dafür an Anthropic geschickt.
 - Eine Auswertung dauert meist 20 Sekunden bis 2 Minuten und kostet je nach Umfang meist **wenige Cent**. Was du verbraucht hast, siehst du in der Anthropic Console.
 - Die KI kann sich verlesen. Prüf die Vorschau, vor allem bei Plänen ohne beschriftete Raumflächen. Die Vorschau zeigt, ob ein Wert **im Plan stand**, **berechnet** oder nur **geschätzt** wurde.
+
+## 🔄 Update per Knopfdruck einrichten (einmalig)
+
+Die App holt neue Versionen aus deinem privaten GitHub-Repository **orbat**. Dafür braucht der Server einen Schlüssel, der dort **nur lesen** darf:
+
+1. Auf **github.com** anmelden → oben rechts auf dein Profilbild → **Settings**.
+2. Ganz unten links **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
+3. **Token name:** `Baustellen-Update`. **Expiration:** so lang wie möglich. Läuft er ab, meldet die App das, und du erstellst einfach einen neuen.
+4. **Repository access:** **Only select repositories** → **orbat** auswählen.
+5. **Permissions** → **Repository permissions** → **Contents** auf **Read-only** stellen. Mehr braucht es nicht.
+6. **Generate token** und den Schlüssel (beginnt mit `github_pat_`) kopieren. Er wird nur einmal angezeigt.
+7. In der App: **⚙ Einstellungen → 🔄 Update → GitHub-Schlüssel** einfügen → **Speichern & prüfen**.
+
+Der Schlüssel liegt nur auf dem PC (`daten/update.json`) und wird nicht in die Cloud gesichert. Der Server schaut alle 6 Stunden nach neuen Versionen, mit „Nach Updates suchen“ geht es sofort.
+
+**Falls nach einem Update etwas nicht geht:** Die vorherigen Dateien liegen in `daten\update-vorher\<Datum>`. Diese einfach zurück in den App-Ordner kopieren und `start-windows.bat` doppelklicken.
+
+> Die **erste** Version mit Update-Knopf musst du noch wie gewohnt als ZIP herunterladen und über den alten Ordner kopieren. Ab dann geht es per Knopfdruck.
 
 ## ☁️ Sicherung in die Cloud (empfohlen)
 
@@ -235,6 +260,9 @@ pdf.js               Angebot/Rechnung/Aufstellung als PDF ablegen (Edge/Chrome o
 ordner.js            Kundenordner auf dem PC (Fotos, Dokumente, Infos.txt; neue Dateien vom PC → Anhänge)
 mail.js              E-Mail-Eingang (Gmail per IMAP, nur lesen) → Baustelle, Anhänge, Vorschläge
 ki.js                KI-Auswertung auf dem Server (Claude, Anthropic-SDK), Schlüssel in daten/ki.json
+update.js            Update per Knopfdruck: neueste Version von GitHub holen, Dateien tauschen, Neustart
+app/js/update.js     Update-Bereich in den Einstellungen, Hinweis auf der Startseite
+app/js/offen.js      Übersicht „Was ist offen?“: Angebote nachfassen, offene Rechnungen, Nachkalkulation
 app/js/ui.js         Gemeinsame Hilfen (Formular-Dialog, Formatierung)
 app/sw.js            Service Worker (App offline verfügbar, nur über https/localhost)
 daten/               Datenbestand + tägliche Sicherungen (wird angelegt, nicht im Git)
