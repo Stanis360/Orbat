@@ -84,6 +84,18 @@ export function satzFuerRechnung(f, b, nummer, datumText, einleitung, nurVorlage
   return vorlage.replace(/\{(\w+)\}/g, (m, k) => (k in werte ? werte[k] : m)).replace(/\s+/g, " ").trim();
 }
 
+// Am Handy das Dokument (A4-Breite) verkleinert zeigen, damit nichts abgeschnitten ist
+const DOK_BREITE = 760;
+function dokEinpassen() {
+  const r = document.querySelector(".dok-rahmen");
+  if (!r) return;
+  r.style.zoom = "";
+  const platz = r.clientWidth;
+  r.classList.toggle("schmal", platz < DOK_BREITE);
+  if (platz < DOK_BREITE) r.style.zoom = String(platz / DOK_BREITE);
+}
+window.addEventListener("resize", dokEinpassen);
+
 // ---------- Ansicht ----------
 export function ansicht(kopf, inhalt, id, art = "angebot") {
   const b = store.get(id);
@@ -121,10 +133,20 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   inhalt.innerHTML = `
     <div class="nicht-drucken dok-steuerung">
       <div class="filter">${Object.entries(ARTEN).map(([k, l]) => `<a class="chip ${k === art ? "aktiv" : ""}" href="#/dok/${id}/${k}">${l}</a>`).join("")}</div>
-      ${firmaFehlt ? `<p class="warnbox">Deine Firmendaten fehlen noch (Name, Adresse, Steuernummer, Bank). <a class="link" href="#/einstellungen">Jetzt unter ⚙ Einstellungen eintragen</a></p>` : ""}
+      <div class="dok-aktionen">
+        <button class="btn primaer" id="drucken">🖨 Drucken</button>
+        <button class="btn" id="pdf-ablegen" title="Nur als PDF in der Baustelle ablegen, ohne zu drucken">📁 PDF ablegen</button>
+        <button class="btn" id="mail-senden" title="Als PDF per E-Mail an den Kunden senden">📧 Senden</button>
+      </div>
+      <p class="leise klein" id="pdf-meldung">${pdfMeldung && pdfMeldung.id === id && pdfMeldung.art === art && Date.now() - pdfMeldung.zeit < 3 * 60000 ? esc(pdfMeldung.text) : "Beim Drucken wird automatisch ein PDF in der Baustelle abgelegt."}</p>
+      ${firmaFehlt ? `<p class="warnbox">Deine Firmendaten fehlen noch (Name, Adresse, Steuernummer, Bank). <a class="link" href="#/einstellungen/firma">Jetzt eintragen</a></p>` : ""}
       ${kundeFehlt ? `<p class="warnbox">Beim Empfänger fehlt der Name des Kunden. <a class="link" href="#" id="kunde-fehlt">Jetzt eintragen</a></p>` : ""}
-      ${ohnePreis.length ? `<p class="hinweisbox">Nicht aufgeführt, weil ohne Kundenpreis: ${ohnePreis.map((p) => esc(p.text)).join(", ")}. Falls das verrechnet werden soll, bitte den Kundenpreis nachtragen.</p>` : ""}
-      <form class="karte form" id="dok-form">
+      ${ohnePreis.length ? `<p class="hinweisbox klein">Nicht drin, weil ohne Kundenpreis: ${ohnePreis.map((p) => esc(p.text)).join(", ")}.</p>` : ""}
+      <details class="karte dok-optionen" id="dok-optionen" ${store.getMeta("dokOptionen", false) ? "open" : ""}>
+        <summary><b>Nummer, Datum, Einleitung, Nachlass</b>
+          <small class="leise">${esc([istAufstellung ? "" : "Nr. " + nummer, datumText, istAngebot ? "" : `MwSt. ${fmt(satz)} %`, nachlass.material || nachlass.arbeit ? `Nachlass ${[nachlass.material && fmt(nachlass.material) + " % Material", nachlass.arbeit && fmt(nachlass.arbeit) + " % Arbeit"].filter(Boolean).join(", ")}` : "", text ? "" : "ohne Einleitung"].filter(Boolean).join(" · "))}</small>
+        </summary>
+        <form class="form" id="dok-form">
         <div class="felder">
           <label class="feld halb"><span>${istAufstellung ? "Rechnungs-Nr. (nur für den SuperBill-Satz)" : "Nummer"}</span><input name="nr" value="${esc(nummer)}"></label>
           <label class="feld halb"><span>Datum</span><input name="datum" type="date" value="${esc(dokDatum)}"></label>
@@ -135,8 +157,10 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
           <label class="feld check halb"><input type="checkbox" name="zusammen" ${zusammen ? "checked" : ""}><span>Stunden zusammenfassen</span></label>
           <label class="feld check"><input type="checkbox" name="aufteilen" ${aufteilen ? "checked" : ""}><span>In Material und Arbeit aufteilen (mit Zwischensummen)</span></label>
         </div>
-      </form>
-      ${satz === 0 && !f.hinweis0 && !istAngebot ? `<p class="warnbox">0 % MwSt.: Es ist noch kein Hinweistext hinterlegt (z.B. zur Umkehr der Steuerschuldnerschaft). <a class="link" href="#/einstellungen">In den Firmendaten eintragen</a></p>` : ""}
+        </form>
+        <div class="knopfreihe"><button class="btn klein-btn" type="button" id="kunde">✎ Kundendaten &amp; Baustelle</button></div>
+      </details>
+      ${satz === 0 && !f.hinweis0 && !istAngebot ? `<p class="warnbox">0 % MwSt.: Es ist noch kein Hinweistext hinterlegt (z.B. zur Umkehr der Steuerschuldnerschaft). <a class="link" href="#/einstellungen/firma">In den Firmendaten eintragen</a></p>` : ""}
       ${art !== "angebot" ? `<div class="karte superbill">
         <b>Für SuperBill</b> <small class="leise">– Text und Beträge für die elektronische Rechnung</small>
         ${fehlt.length ? `<p class="warnbox klein">Für den Satz fehlt noch: ${fehlt.join(", ")}. <a class="link" href="#" id="sb-daten">Jetzt eintragen</a></p>` : ""}
@@ -147,15 +171,11 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
           <span>MwSt. ${fmt(satz)} % <b>${z2(steuer)}</b></span>
           <span>Gesamt <b>${z2(netto + steuer)}</b></span>
         </div>
-        <small class="leise">Änderungen hier gelten nur für diese Baustelle. Die Vorlage für alle änderst du unter ⚙ Einstellungen → Firmendaten.</small>
+        <small class="leise">Änderungen hier gelten nur für diese Baustelle. Die Vorlage für alle änderst du unter Mehr → Firmendaten.</small>
       </div>` : ""}
-      <p class="leise klein" id="pdf-meldung">${pdfMeldung && pdfMeldung.id === id && pdfMeldung.art === art && Date.now() - pdfMeldung.zeit < 3 * 60000 ? esc(pdfMeldung.text) : "Beim Drucken wird das Dokument automatisch als PDF in der Baustelle abgelegt (Anhänge und Kundenordner auf dem PC)."}</p>
-      <div class="knopfreihe"><button class="btn primaer" id="drucken">🖨 Drucken / als PDF speichern</button>
-        <button class="btn" id="pdf-ablegen">📁 Nur als PDF ablegen</button>
-        <button class="btn" id="mail-senden">📧 An Kunden senden</button>
-        <button class="btn" id="kunde">✎ Kundendaten &amp; Baustelle</button></div>
     </div>
 
+    <div class="dok-rahmen">
     <article class="dok">
       <header class="dok-firma">
         <b>${esc(f.name || "Deine Firma")}</b>
@@ -232,7 +252,10 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
         ${satz === 0 && f.hinweis0 ? `<p class="dok-fusstext dok-hinweis0">${esc(f.hinweis0)}</p>` : ""}
         ${f.fusstext ? `<p class="dok-fusstext">${esc(f.fusstext)}</p>` : ""}
       </footer>`}
-    </article>`;
+    </article>
+    </div>`;
+  dokEinpassen();
+  $("#dok-optionen").ontoggle = (e) => store.setMeta("dokOptionen", e.target.open);
 
   const form = $("#dok-form");
   const feld = async (daten) => { await store.speichern({ ...store.get(id), ...daten }); ansicht(kopf, inhalt, id, art); };

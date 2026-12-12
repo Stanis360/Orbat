@@ -18,9 +18,15 @@
   <header class="kopf">
     <a id="zurueck" class="kopf-knopf" href="#/" hidden aria-label="Zurück">‹</a>
     <h1 id="titel">Baustellen</h1>
+    <nav class="hauptnav" id="hauptnav">
+      <a href="#/" data-nav="start"><i>🏗️</i><span>Baustellen</span></a>
+      <a href="#/offen" data-nav="offen"><i>📌</i><span>Offen</span><b class="nav-zahl" hidden></b></a>
+      <a href="#/bestellen" data-nav="bestellen"><i>🛒</i><span>Bestellen</span><b class="nav-zahl" hidden></b></a>
+      <a href="#/preise" data-nav="preise"><i>📋</i><span>Preise</span></a>
+      <a href="#/einstellungen" data-nav="einstellungen"><i>⚙️</i><span>Mehr</span><b class="nav-zahl punkt" hidden></b></a>
+    </nav>
     <div class="kopf-rechts">
       <button id="sync" class="sync grau" type="button"><i></i><b>…</b></button>
-      <a class="kopf-knopf zahnrad" href="#/einstellungen" aria-label="Einstellungen">⚙</a>
     </div>
   </header>
   <main id="inhalt"></main>

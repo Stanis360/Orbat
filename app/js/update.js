@@ -25,7 +25,6 @@ const zeit = (iso) => (iso ? new Date(iso).toLocaleString("de-DE", { day: "2-dig
 
 export function bereichHtml() {
   return `
-    <h2 id="update-bereich">🔄 Update</h2>
     <form class="karte form" id="update-form">
       <p class="klein" id="update-status">Status wird geprüft …</p>
       <div id="update-liste"></div>

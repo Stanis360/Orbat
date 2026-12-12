@@ -82,10 +82,10 @@ export function tabMaterial(b, ziel) {
       <div class="zeile leise klein"><span>Einkauf ${euro(s.matEk)}</span><span>${s.matEk && s.matVk ? `Aufschlag ${euro(s.matVk - s.matEk)}` : ""}</span></div>
       ${ohneVk ? `<div class="leise klein">${ohneVk} Position(en) ohne Kundenpreis zählen nicht zur Summe</div>` : ""}
     </div>
-    <div class="knopfreihe oben">
-      <button class="btn primaer" id="auswahl">📋 Aus Preisliste wählen</button>
+    <div class="aktionen">
+      <button class="btn primaer breit" id="auswahl">📋 Aus Preisliste wählen</button>
       <button class="btn" id="frei">＋ Freie Eingabe</button>
-      <button class="btn" id="ki-angebot">📄 Lieferanten-Angebot einlesen (KI)</button>
+      <button class="btn" id="ki-angebot" title="PDF oder Foto eines Lieferanten-Angebots einlesen (KI)">📄 Angebot einlesen</button>
     </div>
     <div class="filter">
       ${[["alle", "Alle", alle.length], ...Object.entries(MSTATUS).map(([k, l]) => [k, l, anzahl(k)])]
@@ -289,16 +289,20 @@ function auswahlDialog(b) {
 //  Bestellliste über alle Baustellen
 // =====================================================================
 export function ansichtBestellen(kopf, inhalt) {
-  kopf("Bestellungen", "#/");
+  kopf("Bestellungen");
   const offen = store.liste("material", (m) => (m.status === "zu_bestellen" || m.status === "bestellt") && store.get(m.baustelleId));
   const gruppe = (k) => offen.filter((m) => m.status === k).sort((a, b) => (store.get(a.baustelleId).name || "").localeCompare(store.get(b.baustelleId).name || "", "de") || a.bezeichnung.localeCompare(b.bezeichnung, "de"));
   const zu = gruppe("zu_bestellen"), be = gruppe("bestellt");
   inhalt.innerHTML = `
-    <p class="leise klein">Status antippen schaltet weiter: Zu bestellen → Bestellt → Vorhanden.</p>
-    <h2>Zu bestellen (${zu.length}) ${zu.length ? `<span><button class="btn klein-btn" id="bestellen-mail">📧 Bestellung per E-Mail</button> <button class="btn klein-btn" id="teilen">📤 Teilen</button></span>` : ""}</h2>
+    ${zu.length ? `<div class="aktionen">
+      <button class="btn primaer" id="bestellen-mail">📧 Bestellung per E-Mail</button>
+      <button class="btn" id="teilen">📤 Liste teilen</button>
+    </div>` : ""}
+    <h2>Zu bestellen (${zu.length})</h2>
     <div class="liste">${zu.map((m) => materialZeile(m, true)).join("") || `<div class="leer klein">Nichts zu bestellen. 👍</div>`}</div>
     <h2>Bestellt – warte auf Lieferung (${be.length})</h2>
-    <div class="liste">${be.map((m) => materialZeile(m, true).replace("</b>", `</b>${m.bestelltAm ? ` <small class="leise">seit ${new Date(m.bestelltAm + "T12:00").toLocaleDateString("de-DE")}</small>` : ""}`)).join("") || `<div class="leer klein">Keine offenen Bestellungen.</div>`}</div>`;
+    <div class="liste">${be.map((m) => materialZeile(m, true).replace("</b>", `</b>${m.bestelltAm ? ` <small class="leise">seit ${new Date(m.bestelltAm + "T12:00").toLocaleDateString("de-DE")}</small>` : ""}`)).join("") || `<div class="leer klein">Keine offenen Bestellungen.</div>`}</div>
+    <p class="leise klein mitte">Den Status antippen schaltet weiter: Zu bestellen → Bestellt → Vorhanden.</p>`;
   verknuepfen(inhalt, null);
   $("#bestellen-mail")?.addEventListener("click", () => bestellungSenden(zu));
   $("#teilen")?.addEventListener("click", async () => {
@@ -325,7 +329,7 @@ export function ansichtBestellen(kopf, inhalt) {
 //  Preisliste
 // =====================================================================
 export function ansichtPreisliste(kopf, inhalt, tab = "material") {
-  kopf("Preisliste", "#/");
+  kopf("Preisliste");
   inhalt.innerHTML = `
     <nav class="unter-tabs"><a href="#/preise" class="${tab === "material" ? "aktiv" : ""}">Material</a><a href="#/preise/stunden" class="${tab === "stunden" ? "aktiv" : ""}">Stundensätze</a></nav>
     <div id="tab"></div>`;
@@ -336,24 +340,43 @@ function tabArtikel(ziel) {
   const suche = (sessionStorage.getItem("artSuche") || "").toLowerCase();
   const alle = artikel();
   const liste = alle.filter((a) => !suche || [a.name, a.kategorie, a.lieferant, a.artnr].join(" ").toLowerCase().includes(suche));
-  let gruppe = null;
+  // Nach Kategorie gruppiert und einklappbar; welche offen sind, merkt sich die App
+  const gruppen = new Map();
+  for (const a of liste) {
+    const k = a.kategorie || "Ohne Kategorie";
+    if (!gruppen.has(k)) gruppen.set(k, []);
+    gruppen.get(k).push(a);
+  }
+  const offen = new Set(JSON.parse(sessionStorage.getItem("artOffen") || "[]"));
+  const zeile = (a) => {
+    const ek = zahl(a.ek), vk = zahl(a.vk);
+    return `<button class="art-zeile" data-art="${a.id}">
+      <span class="art-name">${esc(a.name)}${artikelArt(a) === "arbeit" ? ` <span class="art-tag">Arbeit</span>` : ""}
+        <small class="leise">${esc([a.lieferant, a.artnr && "Nr. " + a.artnr, ek != null && `EK ${euro(ek)}${vk != null && ek ? ` · +${fmt(((vk - ek) / ek) * 100, 0)} %` : ""}`].filter(Boolean).join(" · "))}</small></span>
+      <span class="wert">${vk != null ? euro(vk) : "–"} <small class="leise">/ ${esc(a.einheit || "Stk")}</small></span>
+    </button>`;
+  };
   ziel.innerHTML = `
-    <div class="knopfreihe oben">
-      <button class="btn primaer" id="vorlage" hidden>📦 Vorbereitete Preisliste übernehmen</button>
-      <button class="btn primaer" id="einfuegen">📥 Liste einfügen</button>
-      <button class="btn" id="csv" ${alle.length ? "" : "disabled"}>⬇ Als Excel (CSV)</button>
+    <button class="btn primaer voll" id="vorlage" hidden>📦 Vorbereitete Preisliste übernehmen</button>
+    <div class="suchzeile"><input id="art-suche" type="search" placeholder="Suchen: Name, Kategorie, Lieferant, Nr. …" value="${esc(sessionStorage.getItem("artSuche") || "")}"></div>
+    <div class="werkzeuge">
+      <span class="leise klein">${alle.length} Einträge${suche ? ` · ${liste.length} gefunden` : ""}</span>
+      <button class="btn klein-btn" id="einfuegen">📥 Liste einfügen</button>
+      <button class="btn klein-btn" id="csv" ${alle.length ? "" : "disabled"}>⬇ Excel</button>
     </div>
-    <form class="aufschlag" id="aufschlag">Kundenpreis automatisch = Einkauf + <input name="a" inputmode="decimal" value="${esc(store.getMeta("aufschlag", "20"))}"> % Aufschlag</form>
-    <div class="suchzeile"><input id="art-suche" type="search" placeholder="Suchen: Name, Kategorie, Lieferant …" value="${esc(sessionStorage.getItem("artSuche") || "")}"></div>
-    <div class="liste">${liste.map((a) => {
-      const ek = zahl(a.ek), vk = zahl(a.vk);
-      const kopfZeile = (a.kategorie || "") !== gruppe ? `<h2>${esc((gruppe = a.kategorie || "") || "Ohne Kategorie")}</h2>` : "";
-      return `${kopfZeile}<button class="karte eintrag" data-art="${a.id}">
-        <div class="zeile"><b>${esc(a.name)}${artikelArt(a) === "arbeit" ? ` <span class="art-tag">Arbeit</span>` : ""}</b><span class="wert">${vk != null ? euro(vk) : "–"} <small class="leise">/ ${esc(a.einheit || "Stk")}</small></span></div>
-        <div class="zeile leise klein"><span>${esc([a.lieferant, a.artnr && "Nr. " + a.artnr].filter(Boolean).join(" · "))}</span><span>${ek != null ? `EK ${euro(ek)}${vk != null && ek ? ` · +${fmt(((vk - ek) / ek) * 100, 0)} %` : ""}` : ""}</span></div>
-      </button>`;
-    }).join("") || `<div class="leer">${suche ? "Nichts gefunden." : "Noch keine Materialien.<br>Tippe auf <b>＋</b> oder füge eine ganze Liste aus Excel ein."}</div>`}</div>
+    <div class="liste">${[...gruppen].map(([k, eintraege]) => `
+      <details class="karte gruppe" data-gruppe="${esc(k)}" ${suche || offen.has(k) || gruppen.size === 1 ? "open" : ""}>
+        <summary><b>${esc(k)}</b><small class="leise">${eintraege.length}</small></summary>
+        <div class="gruppe-liste">${eintraege.map(zeile).join("")}</div>
+      </details>`).join("") || `<div class="leer">${suche ? "Nichts gefunden." : "Noch keine Materialien.<br>Tippe auf <b>＋</b> oder füge eine ganze Liste aus Excel ein."}</div>`}</div>
+    <form class="aufschlag" id="aufschlag">Neuer Kundenpreis automatisch = Einkauf + <input name="a" inputmode="decimal" value="${esc(store.getMeta("aufschlag", "20"))}"> % Aufschlag</form>
     <button class="fab" id="neu" aria-label="Neues Material">＋</button>`;
+  ziel.querySelectorAll("details.gruppe").forEach((d) => (d.ontoggle = () => {
+    if (suche) return;
+    const o = new Set(JSON.parse(sessionStorage.getItem("artOffen") || "[]"));
+    if (d.open) o.add(d.dataset.gruppe); else o.delete(d.dataset.gruppe);
+    sessionStorage.setItem("artOffen", JSON.stringify([...o]));
+  }));
   const s = $("#art-suche");
   s.addEventListener("input", () => {
     sessionStorage.setItem("artSuche", s.value);
@@ -605,7 +628,7 @@ async function bestellungSenden(zu) {
       <label class="feld"><span>Lieferant</span><select name="lieferant">
         ${liste.map((l, i) => `<option value="${i}">${esc(l.name)}${l.email ? "" : " (keine E-Mail hinterlegt)"}</option>`).join("")}
         <option value="">anderer …</option></select></label>
-      ${liste.some((l) => l.email) ? "" : `<p class="hinweisbox klein">Tipp: Unter ⚙ Einstellungen → E-Mail-Eingang bei den Lieferanten die Adresse dazuschreiben, z.B. „Innerhofer; bestellung@innerhofer.it“ – dann ist sie hier schon eingetragen.</p>`}
+      ${liste.some((l) => l.email) ? "" : `<p class="hinweisbox klein">Tipp: Unter Mehr → E-Mail (Gmail) bei den Lieferanten die Adresse dazuschreiben, z.B. „Innerhofer; bestellung@innerhofer.it“ – dann ist sie hier schon eingetragen.</p>`}
       <div class="feld"><span>Positionen</span><div class="bestell-auswahl">${zu.map((m, i) => `
         <label class="feld check"><input type="checkbox" name="pos" value="${i}" checked><span>${esc(zeileText(m).slice(2))} <small class="leise">– ${esc(store.get(m.baustelleId).name)}</small></span></label>`).join("")}</div></div>`,
     beiStart(form) {

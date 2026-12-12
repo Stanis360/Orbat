@@ -74,7 +74,7 @@ async function bereitOderErklaeren() {
   if (!s) { alert("Der Server zu Hause ist gerade nicht erreichbar. Der KI-Assistent läuft über den Server – bitte später noch einmal (PC an, Tailscale/WLAN verbunden)."); return false; }
   if (!s.paket) { alert("Auf dem PC fehlt noch das KI-Paket. Bitte den Server einmal mit start-windows.bat neu starten (der PC braucht dafür Internet)."); return false; }
   if (!s.schluessel) {
-    if (confirm("Für den KI-Assistenten braucht es einen API-Schlüssel von Anthropic. Jetzt in den Einstellungen eintragen?")) location.hash = "#/einstellungen";
+    if (confirm("Für den KI-Assistenten braucht es einen API-Schlüssel von Anthropic. Jetzt in den Einstellungen eintragen?")) location.hash = "#/einstellungen/ki";
     return false;
   }
   return true;

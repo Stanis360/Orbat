@@ -3,6 +3,10 @@
 Damit erfasst du deine Baustellen auf **Handy und PC**. Alle Daten liegen **direkt auf dem Gerät**, deshalb funktioniert die App auch auf der Baustelle ohne Empfang.
 Sobald ein Gerät den **kleinen Server auf deinem PC zu Hause** erreicht, gleicht es die Daten automatisch mit den anderen Geräten ab. Eine Cloud oder ein Konto brauchst du dafür nicht.
 
+**So ist die App aufgebaut:** Unten (am PC oben) ist immer die Leiste mit **🏗️ Baustellen · 📌 Offen · 🛒 Bestellen · 📋 Preise · ⚙️ Mehr**.
+Die Zahlen an „Offen“ und „Bestellen“ zeigen, was gerade auf dich wartet. Unter **Mehr** liegen alle Einstellungen, jeweils mit Status (🟢 an, 🟠 braucht etwas, ⚪ aus).
+In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung · Aufstellung**, **Diktieren**, **Bearbeiten**), darunter die Zahlen (Gesamt, Stunden, Material) und die Reiter Maße, Stunden, Material, Pläne und Fotos.
+
 **Funktionen**
 - **Baustellen** mit Kunde, Telefon (antippen ruft an), Adresse (öffnet die Karte), Status, Zeitraum und Notizen
 - **Maße** nach Raum/Bereich (L × B × H × Anzahl). Fläche (m²) und Volumen (m³) rechnet die App selbst aus.
@@ -40,7 +44,7 @@ Sobald ein Gerät den **kleinen Server auf deinem PC zu Hause** erreicht, gleich
   - Nummern laufen automatisch weiter, getrennt für Angebote und Rechnungen. Die Nummer wird beim ersten Drucken vergeben und lässt sich ändern.
   - Die Einleitungszeile (z.B. „Liefern und verlegen der Wand- und Bodenfliesen für das Bad“) stellst du pro Baustelle ein.
   - **MwSt. pro Baustelle**: Standard, 0 % (z.B. Firmen), 4 %, 5 %, 10 % oder 22 %. Bei 0 % erscheint automatisch dein **Hinweistext** aus den Firmendaten, z.B. der Vermerk zur Umkehr der Steuerschuldnerschaft. Den Wortlaut nimm vom Steuerberater.
-  - Deine **Firmendaten** trägst du einmal unter ⚙ Einstellungen ein. Sie werden auf alle Geräte synchronisiert.
+  - Deine **Firmendaten** trägst du einmal unter **Mehr → Firmendaten** ein. Sie werden auf alle Geräte synchronisiert.
   - **Automatisch als PDF abgelegt:** Beim Drucken (oder mit „📁 Nur als PDF ablegen“) legt der Server zu Hause das Dokument als PDF in der Baustelle ab. Es erscheint unter „Anhänge“ und im Kundenordner unter `Dokumente`. Druckst du dasselbe Dokument (gleiche Art und Nummer) noch einmal, ersetzt es die alte Fassung, die nach `_Gelöscht` wandert. Das PDF erzeugt der auf dem PC vorhandene Microsoft Edge (oder Chrome) ohne sichtbares Fenster.
 - **Kundenordner auf dem PC** (optional): Für jede Baustelle entsteht ein Ordner **Kunde\Baustelle** mit:
   - **Fotos** (alle Fotos aus der App)
@@ -64,8 +68,8 @@ Sobald ein Gerät den **kleinen Server auf deinem PC zu Hause** erreicht, gleich
   - **Fertig, aber noch keine Rechnung**: Baustellen mit Status „Fertig“, für die noch nichts abgerechnet ist. Hast du die Rechnung direkt in SuperBill geschrieben, tippst du auf **✓ Schon abgerechnet**. Auch das Kopieren der Beträge im Bereich „Für SuperBill“ merkt sich die Rechnung.
   - **Rechnungen offen** mit Gesamtsumme. Nach **30 Tagen** wird eine Rechnung markiert. **✓ Bezahlt** hakt sie ab (geht auch in der Baustelle), **📧 Zahlungserinnerung** schickt eine höfliche Erinnerung mit Rechnung bzw. Aufstellung als PDF und deiner IBAN.
   - **Nachkalkulation** pro Baustelle: Umsatz netto (mit Nachlass) minus Material-Einkauf, geteilt durch die Arbeitsstunden, also **was dir pro Stunde wirklich bleibt**. Gibt es ein Angebot, siehst du, wie weit der jetzige Stand davon abweicht. Fehlen Einkaufspreise, weist die App darauf hin.
-- **🔄 Update per Knopfdruck** (⚙ Einstellungen → Update): Gibt es eine neue Version, erscheint auf der Startseite ein Hinweis mit der Liste der Änderungen. **„Jetzt installieren“** lädt sie herunter, tauscht die Programmdateien aus und startet den Server neu (das Server-Fenster öffnet sich neu). Daten, Fotos und Zugangsdaten im Ordner `daten` bleiben unberührt. Die ersetzten Dateien landen zur Sicherheit in `daten\update-vorher`.
-- **Bericht** pro Baustelle zum Drucken oder als PDF: Arbeitszeit und Material mit Kundenpreisen, Summe netto, MwSt. und brutto. Dazu kommen Maße, Grundrisse und auf Wunsch Fotos. Die Preise lassen sich ausblenden, z.B. für einen reinen Leistungsnachweis. Den MwSt.-Satz stellst du unter ⚙ ein (Standard 20 %).
+- **🔄 Update per Knopfdruck** (**Mehr → Update**): Gibt es eine neue Version, erscheint auf der Startseite ein Hinweis mit der Liste der Änderungen. **„Jetzt installieren“** lädt sie herunter, tauscht die Programmdateien aus und startet den Server neu (das Server-Fenster öffnet sich neu). Daten, Fotos und Zugangsdaten im Ordner `daten` bleiben unberührt. Die ersetzten Dateien landen zur Sicherheit in `daten\update-vorher`.
+- **Bericht** pro Baustelle zum Drucken oder als PDF: Arbeitszeit und Material mit Kundenpreisen, Summe netto, MwSt. und brutto. Dazu kommen Maße, Grundrisse und auf Wunsch Fotos. Die Preise lassen sich ausblenden, z.B. für einen reinen Leistungsnachweis. Den Standard-MwSt.-Satz stellst du unter **Mehr → Firmendaten** ein, pro Baustelle lässt er sich ändern.
 - **Export** aller Stunden und des Materials als CSV für Excel. Außerdem gibt es eine **Sicherung** als Datei, und der Server legt jeden Tag automatisch eine Sicherung an.
 
 Oben rechts siehst du immer den Sync-Stand:
@@ -138,7 +142,7 @@ Statt per Doppelklick so starten (Windows, Eingabeaufforderung im Ordner):
 ```
 set PASSWORT=meinGeheimnis && node server.js
 ```
-Das gleiche Passwort trägst du dann in der App unter **⚙ Einstellungen → Sync-Passwort** ein.
+Das gleiche Passwort trägst du dann in der App unter **Mehr → Synchronisation → Sync-Passwort** ein.
 
 ---
 
@@ -146,7 +150,7 @@ Das gleiche Passwort trägst du dann in der App unter **⚙ Einstellungen → Sy
 
 1. Auf **https://console.anthropic.com** ein Konto anlegen und unter **Billing** etwas Guthaben aufladen, z.B. 5 €. Das ist getrennt von einem Claude-Abo.
 2. Unter **API Keys → Create Key** einen Schlüssel erstellen und kopieren. Er beginnt mit `sk-ant-…`.
-3. In der App **⚙ Einstellungen → KI-Assistent**: den Schlüssel einfügen und auf **Speichern** tippen. Er wird **nur auf dem PC** gespeichert (`daten/ki.json`), nicht auf dem Handy und nicht beim Sync.
+3. In der App **Mehr → KI-Assistent**: den Schlüssel einfügen und auf **Speichern** tippen. Er wird **nur auf dem PC** gespeichert (`daten/ki.json`), nicht auf dem Handy und nicht beim Sync.
 4. Beim ersten Start nach dem Update installiert `start-windows.bat` automatisch das nötige Paket. Dafür braucht der PC einmal Internet.
 
 **Gut zu wissen:**
@@ -165,7 +169,7 @@ Die App holt neue Versionen aus deinem privaten GitHub-Repository **orbat**. Daf
 4. **Repository access:** **Only select repositories** → **orbat** auswählen.
 5. **Permissions** → **Repository permissions** → **Contents** auf **Read-only** stellen. Mehr braucht es nicht.
 6. **Generate token** und den Schlüssel (beginnt mit `github_pat_`) kopieren. Er wird nur einmal angezeigt.
-7. In der App: **⚙ Einstellungen → 🔄 Update → GitHub-Schlüssel** einfügen → **Speichern & prüfen**.
+7. In der App: **Mehr → Update → GitHub-Schlüssel** einfügen → **Speichern & prüfen**.
 
 Der Schlüssel liegt nur auf dem PC (`daten/update.json`) und wird nicht in die Cloud gesichert. Der Server schaut alle 6 Stunden nach neuen Versionen, mit „Nach Updates suchen“ geht es sofort.
 
@@ -178,7 +182,7 @@ Der Schlüssel liegt nur auf dem PC (`daten/update.json`) und wird nicht in die 
 Ohne Cloud-Sicherung liegen alle Daten nur auf dem PC. Mit Google Drive geht es so:
 
 1. **„Google Drive für Desktop“** installieren: https://www.google.com/intl/de/drive/download/ und mit deinem Google-Konto anmelden. Danach gibt es auf dem PC das Laufwerk **G:\Meine Ablage**, das automatisch in die Google Cloud hochgeladen wird.
-2. Den Server einmal neu starten. In der App unter **⚙ Einstellungen → Sicherung in die Cloud** ist der Ordner dann meist schon eingetragen (`G:\Meine Ablage\Baustellen-Sicherung`).
+2. Den Server einmal neu starten. In der App unter **Mehr → Sicherung in die Cloud** ist der Ordner dann meist schon eingetragen (`G:\Meine Ablage\Baustellen-Sicherung`).
 3. Häkchen bei **„Tägliche Sicherung an“** setzen und **Speichern** antippen.
 
 Gesichert wird einmal am Tag:
@@ -192,7 +196,7 @@ Tipp: Lege auch den **Kundenordner** in Google Drive, z.B. `G:\Meine Ablage\Kund
 
 ## Kundenordner einrichten (optional)
 
-1. In der App **⚙ Einstellungen → Kundenordner auf dem PC** einen Ordner angeben, z.B. `C:\Kunden`. Am besten einen neuen, leeren Ordner nehmen.
+1. In der App **Mehr → Kundenordner auf dem PC** einen Ordner angeben, z.B. `C:\Kunden`. Am besten einen neuen, leeren Ordner nehmen.
    - Tipp: Liegt der Ordner in **OneDrive** oder **Google Drive**, ist alles zusätzlich in der Cloud gesichert.
 2. Häkchen bei **„Kundenordner an“** setzen und **Speichern** antippen.
 3. Fertig. Der Abgleich läuft nach jeder Änderung und zusätzlich alle 5 Minuten. Neue Dateien vom PC übernimmt die App nach ca. 10 Sekunden Wartezeit, damit sie fertig kopiert sind. **Jetzt abgleichen** startet den Abgleich sofort.
@@ -210,7 +214,7 @@ Voraussetzung: Der KI-Assistent ist eingerichtet (siehe oben).
    - Im Google-Konto die **Bestätigung in zwei Schritten** einschalten, falls sie noch aus ist: https://myaccount.google.com/security
    - Dann **https://myaccount.google.com/apppasswords** öffnen, einen Namen eingeben, z.B. „Baustellen-App“, und **Erstellen** klicken.
    - Google zeigt ein Passwort mit 16 Buchstaben. Das kopieren.
-2. In der App **⚙ Einstellungen → E-Mail-Eingang (Gmail)**: Gmail-Adresse und App-Passwort eintragen, Häkchen bei **„E-Mail-Eingang an“** setzen und **„Speichern & testen“** antippen.
+2. In der App **Mehr → E-Mail (Gmail)**: Gmail-Adresse und App-Passwort eintragen, Häkchen bei **„E-Mail-Eingang an“** setzen und **„Speichern & testen“** antippen.
    - Mit **„Beim Einschalten auch ältere Mails“** liest der Server einmalig auch die Mails der letzten Tage ein. Sonst nur die, die ab jetzt kommen.
 3. Fertig. Unter dem Formular siehst du, was zuletzt eingelesen oder übersprungen wurde.
 
@@ -236,7 +240,7 @@ Voraussetzung: Der KI-Assistent ist eingerichtet (siehe oben).
 - Von `daten.json` legt er **jeden Tag** eine Kopie in `daten/sicherungen/` ab. Die letzten 30 Tage bleiben erhalten.
 - 👉 Den **ganzen** Ordner `daten` (inklusive Fotos) ab und zu auf einen USB-Stick oder in eine Cloud kopieren.
 - Wiederherstellen: Server beenden, die gewünschte Sicherung als `daten/daten.json` zurückkopieren und den Server neu starten.
-- Zusätzlich lässt sich in der App unter **⚙ → Sicherung speichern** jederzeit alles als Datei sichern und wieder einspielen
+- Zusätzlich lässt sich in der App unter **Mehr → Datensicherung & Export → Sicherung speichern** jederzeit alles als Datei sichern und wieder einspielen
   (diese Datei enthält von den Fotos nur die Vorschaubilder).
 
 ## Aufbau (für Entwickler)
@@ -247,7 +251,7 @@ start-windows.bat    Startskript Windows
 start.sh             Startskript Mac/Linux
 app/index.html       Grundgerüst
 app/style.css        Design (inkl. Dark Mode, Druckansicht)
-app/js/app.js        Ansichten, Formulare, Bericht, Export
+app/js/app.js        Navigation, Baustellen-Liste, Baustelle (Info, Maße, Stunden, Pläne, Fotos), Bericht
 app/js/store.js      Lokale Datenhaltung (IndexedDB), Löschmarken
 app/js/sync.js       Abgleich mit dem Server (Änderungen seit letzter Sequenznummer)
 app/js/grundriss.js  Grundriss-Editor (SVG)
@@ -263,6 +267,7 @@ ki.js                KI-Auswertung auf dem Server (Claude, Anthropic-SDK), Schl�
 update.js            Update per Knopfdruck: neueste Version von GitHub holen, Dateien tauschen, Neustart
 app/js/update.js     Update-Bereich in den Einstellungen, Hinweis auf der Startseite
 app/js/offen.js      Übersicht „Was ist offen?“: Angebote nachfassen, offene Rechnungen, Nachkalkulation
+app/js/einstellungen.js  Einstellungen: Übersicht mit Status, je Bereich eine eigene Seite
 app/js/ui.js         Gemeinsame Hilfen (Formular-Dialog, Formatierung)
 app/sw.js            Service Worker (App offline verfügbar, nur über https/localhost)
 daten/               Datenbestand + tägliche Sicherungen (wird angelegt, nicht im Git)

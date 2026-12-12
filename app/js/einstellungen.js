@@ -1,0 +1,339 @@
+// Einstellungen: Übersicht mit Status je Bereich, jeder Bereich als eigene Seite (#/einstellungen/<bereich>)
+import * as store from "./store.js";
+import * as sync from "./sync.js";
+import * as preise from "./preise.js";
+import * as dokument from "./dokument.js";
+import * as ki from "./ki.js";
+import * as update from "./update.js";
+import { $, esc, zahl, heute, herunterladen } from "./ui.js";
+
+const nichtErreichbar = "⚪ Server nicht erreichbar – geht nur, wenn der PC zu Hause erreichbar ist.";
+const fehlerText = (err) => (err.message === "Failed to fetch" ? "Der Server ist nicht erreichbar." : err.message);
+const uhr = (t) => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+const tagUhr = (t) => new Date(t).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const hilfe = (text) => `<details class="hilfe"><summary>So funktioniert's</summary><p class="leise klein">${text}</p></details>`;
+const gespeichert = (knopf, text = "✓ Gespeichert") => { const alt = knopf.textContent; knopf.textContent = text; setTimeout(() => { knopf.textContent = alt; }, 2500); };
+
+// ---------- Statustexte (für die Übersicht und die Bereiche) ----------
+const kiText = (st) => !st ? nichtErreichbar
+  : !st.paket ? "🟠 Auf dem PC fehlt das KI-Paket – Server einmal mit start-windows.bat neu starten (mit Internet)."
+  : st.schluessel ? "🟢 Bereit" : "🟠 Noch kein API-Schlüssel hinterlegt";
+const mailText = (m) => !m ? nichtErreichbar
+  : !m.paket ? "🟠 Auf dem PC fehlen die Pakete – Server einmal mit start-windows.bat neu starten (mit Internet)."
+  : m.fehler && m.aktiv ? "🟠 " + m.fehler
+  : m.aktiv ? `🟢 Eingang an – ${m.email}${m.letzterAbruf ? ", zuletzt geprüft " + uhr(m.letzterAbruf) : ""}${m.laeuft ? " (prüft gerade …)" : ""}`
+  : m.email ? `⚪ Eingang aus – Senden über ${m.email}` : "⚪ Aus";
+const ordnerText = (o) => !o ? nichtErreichbar
+  : !o.aktiv ? "⚪ Aus"
+  : o.fehler ? "🟠 " + o.fehler
+  : `🟢 An – ${o.wurzel}${o.letzterLauf ? ", zuletzt abgeglichen " + uhr(o.letzterLauf) : ""}` +
+    (o.zaehler && (o.zaehler.fotos || o.zaehler.dokumente || o.zaehler.importiert) ? ` (neu: ${o.zaehler.fotos} Fotos, ${o.zaehler.dokumente} Dokumente, ${o.zaehler.importiert} vom PC)` : "");
+const cloudText = (c) => !c ? nichtErreichbar
+  : !c.aktiv ? (c.vorschlag?.googleDrive ? "⚪ Aus – Google Drive wurde auf dem PC gefunden." : "⚪ Aus")
+  : c.fehler ? "🟠 " + c.fehler
+  : c.laeuft ? "🔵 Sichert gerade …"
+  : `🟢 An – letzte Sicherung ${c.letzte ? tagUhr(c.letzte) : "noch keine"}`;
+const updateText = (u) => !u ? nichtErreichbar
+  : !u.schluessel ? "⚪ Noch kein GitHub-Schlüssel"
+  : u.fehler ? "🟠 " + u.fehler
+  : u.verfuegbar ? "🟢 Neue Version verfügbar – jetzt installieren"
+  : `✓ Aktuell${u.installiert ? " (Version vom " + new Date(u.installiert.datum).toLocaleDateString("de-DE") + ")" : ""}`;
+function syncText(s) {
+  const z = s.zuletzt ? `zuletzt ${s.zuletzt.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : "noch nie synchronisiert";
+  return `${s.zustand === "ok" && !s.wartend ? "🟢" : s.wartend ? "🟠" : "⚪"} ${s.text || ""} · ${z}${s.wartend ? ` · ${s.wartend} Änderung(en) warten` : ""}`;
+}
+// Sync-Stand live nachführen, solange die Seite offen ist
+sync.beiStatus((s) => { const el = $("#sync-info"); if (el) el.textContent = syncText(s); const k = $('[data-kurz="sync"]'); if (k) k.textContent = syncText(s); });
+
+// ---------- Bereiche ----------
+const BEREICHE = {
+  firma: {
+    icon: "🏢", titel: "Firmendaten", gruppe: "Firma",
+    kurz: () => { const f = dokument.firma(); return f.name ? `🟢 ${f.name}` : "🟠 Noch nicht eingetragen – fehlt auf Angebot und Rechnung"; },
+    html: () => dokument.firmaFormular(),
+    verknuepfen: () => dokument.firmaVerknuepfen(),
+  },
+  mail: {
+    icon: "📧", titel: "E-Mail (Gmail)", gruppe: "Verbindungen",
+    kurz: async () => mailText(await ki.mailStatus()),
+    html: () => `
+      <form class="karte form" id="mail-form">
+        <p class="klein" id="mail-status">Status wird geprüft …</p>
+        ${hilfe(`Der Server schaut alle 5 Minuten in dein Gmail-Postfach (nur lesen – nichts wird markiert, verschoben oder gelöscht).
+          Mails mit Plänen oder Angeboten als Anhang ordnet der KI-Assistent ein: daraus wird eine Baustelle mit den Anhängen und
+          Vorschlägen zum Prüfen. Mit denselben Zugangsdaten verschickt die App Angebote an Kunden und Bestellungen an Lieferanten –
+          dafür reicht es, Adresse und App-Passwort zu speichern. Das <b>App-Passwort</b> erstellst du im Google-Konto unter
+          Sicherheit → App-Passwörter (nicht das normale Passwort).`)}
+        <label class="feld"><span>Gmail-Adresse</span><input name="email" type="email" autocomplete="off" placeholder="name@gmail.com"></label>
+        <label class="feld"><span>App-Passwort (16 Zeichen)</span><input name="passwort" type="password" autocomplete="off" placeholder="nur nötig beim ersten Mal oder zum Ändern"></label>
+        <div class="felder">
+          <label class="feld check halb"><input type="checkbox" name="aktiv"><span>E-Mail-Eingang an</span></label>
+          <label class="feld halb"><span>Beim Einschalten auch ältere Mails</span><select name="tage"><option value="0">nur neue</option><option value="3">letzte 3 Tage</option><option value="7">letzte 7 Tage</option><option value="14">letzte 14 Tage</option></select></label>
+        </div>
+        <label class="feld"><span>Lieferanten – je Zeile einer, mit E-Mail für Bestellungen. Bei Mails von ihnen wird der Endkunde aus dem Dokument genommen, nie der Lieferant.</span><textarea name="lieferanten" rows="3" placeholder="Innerhofer; bestellung@innerhofer.it&#10;Bauexpert; info@bauexpert.it"></textarea></label>
+        <div class="knopfreihe"><button class="btn primaer" type="submit">Speichern &amp; testen</button><button class="btn" type="button" id="mail-jetzt">Jetzt Postfach prüfen</button></div>
+        <div id="mail-verlauf"></div>
+      </form>`,
+    verknuepfen() {
+      const form = $("#mail-form");
+      const anzeigen = (m) => {
+        if (!document.body.contains(form)) return;
+        $("#mail-status").textContent = mailText(m);
+        if (!m) return;
+        if (!form.email.value) form.email.value = m.email || "";
+        if (!form.lieferanten.dataset.geladen && m.lieferanten) { form.lieferanten.value = m.lieferanten.join("\n"); form.lieferanten.dataset.geladen = "1"; }
+        form.aktiv.checked = m.aktiv;
+        $("#mail-verlauf").innerHTML = m.verlauf?.length ? `<p class="leise klein"><b>Zuletzt:</b></p><ul class="mail-verlauf">${m.verlauf.map((v) =>
+          `<li><small class="leise">${tagUhr(v.zeit)}</small> ${v.betreff ? `<b>${esc(v.betreff)}</b> ` : ""}${esc(v.text)}</li>`).join("")}</ul>` : "";
+      };
+      ki.mailStatus().then(anzeigen);
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        const knopf = form.querySelector("button[type=submit]");
+        knopf.disabled = true; knopf.textContent = "Teste Verbindung …";
+        try {
+          anzeigen(await ki.mailEinstellungen({
+            email: form.email.value.trim(), passwort: form.passwort.value, aktiv: form.aktiv.checked, tage: form.tage.value,
+            lieferanten: form.lieferanten.value.split("\n").map((x) => x.trim()).filter(Boolean),
+          }));
+          form.passwort.value = "";
+          knopf.textContent = "Speichern & testen";
+          gespeichert(knopf);
+        } catch (err) {
+          alert(fehlerText(err));
+          knopf.textContent = "Speichern & testen";
+        } finally {
+          knopf.disabled = false;
+        }
+      };
+      $("#mail-jetzt").onclick = async () => {
+        anzeigen(await ki.mailPruefen().catch(() => null));
+        setTimeout(() => ki.mailStatus().then(anzeigen), 4000);
+      };
+    },
+  },
+  ki: {
+    icon: "🤖", titel: "KI-Assistent", gruppe: "Verbindungen",
+    kurz: async () => kiText(await ki.status()),
+    html: () => `
+      <form class="karte form" id="ki-form">
+        <p class="klein" id="ki-status">Status wird geprüft …</p>
+        <p class="leise klein">Für Plan auslesen, Lieferanten-Angebote einlesen, E-Mail-Eingang und Diktieren.</p>
+        ${hilfe(`Der KI-Assistent nutzt Claude von Anthropic und läuft über deinen Server zu Hause. Dafür brauchst du einen eigenen
+          <b>API-Schlüssel</b>: auf <b>console.anthropic.com</b> registrieren, Guthaben aufladen, unter „API Keys“ einen Schlüssel erstellen und hier einfügen.
+          Kosten je Auswertung meist wenige Cent. Pläne und Angebote werden dafür an Anthropic geschickt.`)}
+        <label class="feld"><span>API-Schlüssel (sk-ant-…)</span><input name="apiKey" type="password" autocomplete="off" placeholder="wird nur auf dem PC gespeichert"></label>
+        <div class="knopfreihe"><button class="btn primaer" type="submit">Schlüssel speichern</button></div>
+      </form>`,
+    verknuepfen() {
+      const form = $("#ki-form");
+      ki.status().then((st) => { if (document.body.contains(form)) $("#ki-status").textContent = kiText(st); });
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const st = await ki.schluesselSpeichern(form.apiKey.value);
+          form.apiKey.value = "";
+          $("#ki-status").textContent = kiText(st);
+          gespeichert(form.querySelector("button"));
+        } catch (err) {
+          alert(fehlerText(err));
+        }
+      };
+    },
+  },
+  sync: {
+    icon: "🔄", titel: "Synchronisation", gruppe: "Verbindungen",
+    kurz: () => "",
+    html: () => `
+      <form class="karte form" id="sync-form">
+        <p class="klein" id="sync-info"></p>
+        <label class="feld"><span>Server-Adresse</span>
+          <input name="server" placeholder="${esc(location.origin)}" value="${esc(store.getMeta("server", ""))}" autocomplete="off" autocapitalize="off">
+        </label>
+        <p class="leise klein">Leer lassen, wenn die App direkt vom Server zu Hause geöffnet wurde (Standard). Aktuell: <b>${esc(sync.serverAdresse() || "–")}</b></p>
+        <label class="feld"><span>Sync-Passwort (falls am Server gesetzt)</span>
+          <input name="passwort" type="password" value="${esc(store.getMeta("passwort", ""))}" autocomplete="off">
+        </label>
+        <div class="knopfreihe"><button class="btn primaer" type="submit">Speichern &amp; jetzt synchronisieren</button></div>
+      </form>`,
+    verknuepfen(neu) {
+      sync.beiStatus((s) => { const el = $("#sync-info"); if (el) el.textContent = syncText(s); })();
+      $("#sync-form").onsubmit = async (e) => {
+        e.preventDefault();
+        await store.setMeta("server", e.target.server.value.trim());
+        await store.setMeta("passwort", e.target.passwort.value);
+        await store.setMeta("seq", 0); // bei neuem Server alles neu abgleichen
+        await sync.jetzt();
+        neu();
+      };
+    },
+  },
+  cloud: {
+    icon: "☁️", titel: "Sicherung in die Cloud", gruppe: "Sicherung & Ablage",
+    kurz: async () => cloudText(await ki.cloudStatus()),
+    html: () => `
+      <form class="karte form" id="cloud-form">
+        <p class="klein" id="cloud-status">Status wird geprüft …</p>
+        <p class="leise klein">Einmal am Tag: Daten, alle Fotos und alle Anhänge in einen Ordner, den <b>Google Drive für Desktop</b> in deine Google Cloud hochlädt (meist <b>G:\\Meine Ablage</b>). Passwörter und Schlüssel werden nicht mitgesichert.</p>
+        <label class="feld"><span>Sicherungsordner</span><input name="ordner" autocomplete="off" placeholder="z.B. G:\\Meine Ablage\\Baustellen-Sicherung"></label>
+        <label class="feld check"><input type="checkbox" name="aktiv"><span>Tägliche Sicherung an</span></label>
+        <div class="knopfreihe"><button class="btn primaer" type="submit">Speichern</button><button class="btn" type="button" id="cloud-jetzt">Jetzt sichern</button></div>
+      </form>`,
+    verknuepfen() {
+      const form = $("#cloud-form");
+      const anzeigen = (c) => {
+        if (!document.body.contains(form)) return;
+        $("#cloud-status").textContent = cloudText(c);
+        if (!c) return;
+        if (!form.ordner.value) form.ordner.value = c.ordner || c.vorschlag?.pfad || "";
+        form.aktiv.checked = c.aktiv;
+      };
+      ki.cloudStatus().then(anzeigen);
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          anzeigen(await ki.cloudEinstellungen({ ordner: form.ordner.value.trim(), aktiv: form.aktiv.checked }));
+          gespeichert(form.querySelector("button[type=submit]"));
+          setTimeout(() => ki.cloudStatus().then(anzeigen), 4000);
+        } catch (err) {
+          alert(fehlerText(err));
+        }
+      };
+      $("#cloud-jetzt").onclick = async () => {
+        $("#cloud-status").textContent = "🔵 Sichert gerade …";
+        try { anzeigen(await ki.cloudSichern()); } catch (err) { alert(fehlerText(err)); anzeigen(await ki.cloudStatus()); }
+      };
+    },
+  },
+  ordner: {
+    icon: "📁", titel: "Kundenordner auf dem PC", gruppe: "Sicherung & Ablage",
+    kurz: async () => ordnerText(await ki.ordnerStatus()),
+    html: () => `
+      <form class="karte form" id="ordner-form">
+        <p class="klein" id="ordner-status">Status wird geprüft …</p>
+        <p class="leise klein">Für jede Baustelle ein Ordner <b>Kunde\\Baustelle</b> mit <b>Fotos</b>, <b>Dokumente</b> und einer <b>Infos.txt</b>.</p>
+        ${hilfe(`Dateien, die du am PC in einen Baustellen-Ordner legst, erscheinen in der App unter „Anhänge“. Benennst du eine Baustelle um,
+          wandert der Ordner mit. Es wird nie etwas gelöscht – Gelöschtes kommt in den Ordner „_Gelöscht“. Am besten einen neuen, leeren Ordner wählen.`)}
+        <label class="feld"><span>Ordner auf dem PC</span><input name="wurzel" autocomplete="off" placeholder="z.B. C:\\Kunden"></label>
+        <label class="feld check"><input type="checkbox" name="aktiv"><span>Kundenordner an</span></label>
+        <div class="knopfreihe"><button class="btn primaer" type="submit">Speichern</button><button class="btn" type="button" id="ordner-jetzt">Jetzt abgleichen</button></div>
+      </form>`,
+    verknuepfen() {
+      const form = $("#ordner-form");
+      const anzeigen = (o) => {
+        if (!document.body.contains(form)) return;
+        $("#ordner-status").textContent = ordnerText(o);
+        if (!o) return;
+        if (!form.wurzel.value) form.wurzel.value = o.wurzel || "";
+        form.wurzel.placeholder = o.vorschlag || form.wurzel.placeholder;
+        form.aktiv.checked = o.aktiv;
+      };
+      ki.ordnerStatus().then(anzeigen);
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          anzeigen(await ki.ordnerEinstellungen({ wurzel: form.wurzel.value.trim(), aktiv: form.aktiv.checked }));
+          gespeichert(form.querySelector("button[type=submit]"));
+          setTimeout(() => ki.ordnerStatus().then(anzeigen), 3000);
+        } catch (err) {
+          alert(fehlerText(err));
+        }
+      };
+      $("#ordner-jetzt").onclick = async () => {
+        try { anzeigen(await ki.ordnerAbgleichen()); } catch (err) { alert(fehlerText(err)); }
+      };
+    },
+  },
+  daten: {
+    icon: "💾", titel: "Datensicherung & Export", gruppe: "Sicherung & Ablage",
+    kurz: () => "Sicherung als Datei, Stunden & Material für Excel",
+    html: () => `
+      <div class="karte form">
+        <p class="leise klein">Der Server zu Hause legt jeden Tag automatisch eine Sicherung an. Zusätzlich kannst du hier alles als Datei speichern.</p>
+        <div class="knopfreihe">
+          <button class="btn" id="export">⬇ Sicherung speichern</button>
+          <label class="btn">⬆ Sicherung einspielen<input type="file" id="import" accept=".json,application/json" hidden></label>
+          <button class="btn" id="csv">⬇ Stunden &amp; Material als CSV (Excel)</button>
+        </div>
+      </div>`,
+    verknuepfen(neu) {
+      $("#export").onclick = () => herunterladen(`baustellen-sicherung-${heute()}.json`, JSON.stringify({ app: "baustellen", version: 1, records: store.alles() }), "application/json");
+      $("#import").onchange = async (e) => {
+        const datei = e.target.files[0];
+        if (!datei) return;
+        try {
+          const daten = JSON.parse(await datei.text());
+          const n = await store.einspielen(daten.records || []);
+          alert(`${n} Einträge übernommen.`);
+        } catch {
+          alert("Die Datei konnte nicht gelesen werden.");
+        }
+        neu();
+      };
+      $("#csv").onclick = csvExport;
+    },
+  },
+  update: {
+    icon: "⬇️", titel: "Update", gruppe: "App",
+    kurz: async () => updateText(await update.status(true)),
+    html: () => update.bereichHtml(),
+    verknuepfen: () => update.verknuepfen(),
+  },
+  allgemein: {
+    icon: "👤", titel: "Allgemein", gruppe: "App",
+    kurz: () => (store.getMeta("name", "") ? `Name: ${store.getMeta("name", "")}` : "Dein Name als Vorschlag bei den Stunden"),
+    html: () => `
+      <form class="karte form" id="allg-form">
+        <label class="feld"><span>Mein Name (Vorschlag bei Stunden)</span><input name="name" value="${esc(store.getMeta("name", ""))}"></label>
+        <p class="leise klein">Stundensätze und Materialpreise pflegst du in der <a class="link" href="#/preise">Preisliste</a>.</p>
+        <div class="knopfreihe"><button class="btn primaer" type="submit">Speichern</button></div>
+      </form>`,
+    verknuepfen() {
+      $("#allg-form").onsubmit = async (e) => {
+        e.preventDefault();
+        await store.setMeta("name", e.target.name.value.trim());
+        gespeichert(e.target.querySelector("button"));
+      };
+    },
+  },
+};
+
+// ---------- Ansicht ----------
+export function ansicht(kopf, inhalt, teil) {
+  const neu = () => ansicht(kopf, inhalt, teil);
+  const bereich = BEREICHE[teil];
+  if (bereich) {
+    kopf(bereich.titel, "#/einstellungen");
+    inhalt.innerHTML = bereich.html();
+    bereich.verknuepfen(neu);
+    return;
+  }
+  kopf("Einstellungen");
+  const gruppen = [...new Set(Object.values(BEREICHE).map((b) => b.gruppe))];
+  inhalt.innerHTML = gruppen.map((g) => `
+    <h2>${esc(g)}</h2>
+    <div class="karte menue">${Object.entries(BEREICHE).filter(([, b]) => b.gruppe === g).map(([k, b]) => `
+      <a class="menue-punkt" href="#/einstellungen/${k}">
+        <i>${b.icon}</i><span><b>${esc(b.titel)}</b><small class="leise" data-kurz="${k}"></small></span><span class="pfeil">›</span>
+      </a>`).join("")}
+    </div>`).join("") + `
+    <p class="leise klein mitte">Geräte-ID ${esc(store.getMeta("deviceId").slice(0, 8))} · ${store.alles().filter((r) => !r.deleted).length} Einträge</p>`;
+  // Status je Bereich nachladen (Server-Abfragen laufen parallel)
+  for (const [k, b] of Object.entries(BEREICHE)) {
+    Promise.resolve(b.kurz()).then((t) => { const el = $(`[data-kurz="${k}"]`); if (el && t) el.textContent = t; }).catch(() => {});
+  }
+  sync.beiStatus((s) => { const el = $('[data-kurz="sync"]'); if (el) el.textContent = syncText(s); })();
+}
+
+function csvExport() {
+  const zelle = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const z = (n) => (n == null ? "" : String(Math.round(n * 100) / 100).replace(".", ","));
+  const name = (id) => store.get(id)?.name || "";
+  const zeilen = [["Art", "Baustelle", "Datum", "Wer / Material", "Tätigkeit / Notiz", "Stundensatz / Status", "Von", "Bis", "Stunden", "Menge", "Einheit", "EK je Einheit", "Kundenpreis je Einheit", "EK gesamt", "Kunde gesamt"]];
+  const nachD = (a, b) => (a.datum || "").localeCompare(b.datum || "");
+  for (const s of store.liste("stunden").sort(nachD))
+    zeilen.push(["Stunden", name(s.baustelleId), s.datum, s.person, s.taetigkeit, s.satz, s.von, s.bis, z(zahl(s.stunden)), "", "", "", z(zahl(s.stundenpreis)), "", z(preise.stdVk(s))]);
+  for (const m of store.liste("material").sort(nachD))
+    zeilen.push(["Material", name(m.baustelleId), m.datum, m.bezeichnung, m.notiz, preise.MSTATUS[m.status] || "Vorhanden", "", "", "", z(zahl(m.menge)), m.einheit, z(zahl(m.preis)), z(zahl(m.vk)), z(preise.matEk(m)), z(preise.matVk(m))]);
+  herunterladen(`baustellen-${heute()}.csv`, "\ufeff" + zeilen.map((r) => r.map(zelle).join(";")).join("\r\n"), "text/csv");
+}

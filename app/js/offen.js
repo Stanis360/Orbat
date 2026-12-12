@@ -53,7 +53,7 @@ function kalkulation(b) {
 
 // ---------- Ansicht ----------
 export function ansicht(kopf, inhalt) {
-  kopf("Was ist offen?", "#/");
+  kopf("Was ist offen?");
   const { angebote, ohneRechnung, rechnungen, bezahlt } = listen();
   const summeOffen = rechnungen.reduce((a, r) => a + r.betrag, 0);
   const kalkAlle = store.getMeta("kalkAlle", false);

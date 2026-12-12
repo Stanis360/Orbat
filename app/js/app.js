@@ -8,7 +8,8 @@ import * as ki from "./ki.js";
 import { diktieren } from "./diktat.js";
 import * as update from "./update.js";
 import * as offen from "./offen.js";
-import { $, esc, zahl, fmt, euro, heute, datum, nachDatum, formular, herunterladen, dialog } from "./ui.js";
+import * as einstellungen from "./einstellungen.js";
+import { $, esc, zahl, fmt, euro, heute, datum, nachDatum, formular, dialog } from "./ui.js";
 
 const inhalt = $("#inhalt");
 const titel = $("#titel");
@@ -53,16 +54,9 @@ sync.beiStatus((s) => {
   syncKnopf.className = "sync " + klasse;
   syncKnopf.querySelector("b").textContent = text;
   syncKnopf.title = s.text + (s.zuletzt ? ` – zuletzt ${s.zuletzt.toLocaleString("de-DE")}` : "");
-  if (location.hash.startsWith("#/einstellungen")) $("#sync-info")?.replaceChildren(syncInfoText(s));
 });
-syncKnopf.onclick = () => { location.hash = "#/einstellungen"; };
+syncKnopf.onclick = () => { location.hash = "#/einstellungen/sync"; };
 
-function syncInfoText(s) {
-  const p = document.createElement("span");
-  const z = s.zuletzt ? `Zuletzt synchronisiert: ${s.zuletzt.toLocaleString("de-DE")}` : "Noch nie synchronisiert";
-  p.textContent = `${s.text || ""}. ${z}. ${s.wartend ? s.wartend + " Änderung(en) warten auf Sync." : ""}`;
-  return p;
-}
 
 // ---------- Ansichten ----------
 let aktuellerEditor = null;
@@ -86,18 +80,11 @@ function ansichtListe() {
     .filter((b) => !suche || [b.name, b.kunde, b.adresse].join(" ").toLowerCase().includes(suche))
     .sort((a, b) => (a.status === "laufend" ? 0 : 1) - (b.status === "laufend" ? 0 : 1) || b.updatedAt - a.updatedAt);
 
-  const bestellen = store.liste("material", (m) => m.status === "zu_bestellen" && store.get(m.baustelleId)).length;
-  const offenZahl = offen.zaehler();
   inhalt.innerHTML = `
     ${update.verfuegbar() ? `<a class="update-hinweis" href="#/einstellungen/update">🔄 Neue Version der App verfügbar – hier tippen zum Installieren</a>` : ""}
-    <div class="knopfreihe oben startknoepfe">
-      <button class="btn" id="diktieren">🎤 Diktieren</button>
-      <a class="btn ${offenZahl ? "hinweis-btn" : ""}" href="#/offen">📌 Offen${offenZahl ? ` <span class="zaehler">${offenZahl}</span>` : ""}</a>
-      <a class="btn" href="#/preise">📋 Preisliste</a>
-      <a class="btn ${bestellen ? "hinweis-btn" : ""}" href="#/bestellen">🛒 Bestellungen${bestellen ? ` <span class="zaehler">${bestellen}</span>` : ""}</a>
-    </div>
-    <div class="suchzeile">
-      <input id="suche" type="search" placeholder="Suchen: Name, Kunde, Ort …" value="${esc(sessionStorage.getItem("suche") || "")}">
+    <div class="suchzeile mit-knopf">
+      <input id="suche" type="search" placeholder="Suchen …" value="${esc(sessionStorage.getItem("suche") || "")}">
+      <button class="btn" id="diktieren" title="Diktieren: Stunden, Material, Maße sprechen">🎤 Diktieren</button>
     </div>
     <div class="filter">
       ${[["offen", "Offen"], ["fertig", "Fertig"], ["alle", "Alle"]].map(([k, l]) => `<button class="chip ${k === filter ? "aktiv" : ""}" data-filter="${k}">${l} <small>${anzahl[k]}</small></button>`).join("")}
@@ -108,7 +95,12 @@ function ansichtListe() {
         return `<a class="karte baustelle" href="#/b/${b.id}">
           <div class="zeile"><b>${esc(b.name)}</b><span class="status ${b.status || "geplant"}">${STATUS[b.status] || "Geplant"}</span></div>
           ${b.kunde || b.adresse ? `<div class="leise">${esc([b.kunde, b.adresse].filter(Boolean).join(" · "))}</div>` : ""}
-          <div class="kennzahlen"><span>⏱ ${fmt(s.std)} h</span>${s.stdVk + s.matVk ? `<span>💶 ${euro(s.stdVk + s.matVk)}</span>` : ""}${s.zuBestellen ? `<span class="warn">🛒 ${s.zuBestellen} zu bestellen</span>` : ""}${store.von("vorschlag", b.id).length ? `<span class="neu-mail">📥 ${store.von("vorschlag", b.id).length} zu prüfen</span>` : ""}</div>
+          ${(() => {
+            const z = [s.std && `<span>⏱ ${fmt(s.std)} h</span>`, s.stdVk + s.matVk && `<span>💶 ${euro(s.stdVk + s.matVk)}</span>`,
+              s.zuBestellen && `<span class="warn">🛒 ${s.zuBestellen} zu bestellen</span>`,
+              store.von("vorschlag", b.id).length && `<span class="neu-mail">📥 ${store.von("vorschlag", b.id).length} zu prüfen</span>`].filter(Boolean);
+            return z.length ? `<div class="kennzahlen">${z.join("")}</div>` : "";
+          })()}
         </a>`;
       }).join("") || `<div class="leer">${suche ? "Nichts gefunden." : "Noch keine Baustellen.<br>Tippe auf <b>＋</b>, um die erste anzulegen."}</div>`}
     </div>
@@ -164,13 +156,13 @@ function ansichtBaustelle(id, tab = "info") {
 
 function tabInfo(b, ziel) {
   const s = summen(b.id);
-  const plaene = store.von("plan", b.id).length;
-  const fotoZahl = store.von("foto", b.id).length;
-  const masse = store.von("mass", b.id).length;
-  const karte = (k, v, link) => `<a class="kachel" href="${link}"><small>${k}</small><b>${v}</b></a>`;
   const vorschlaege = store.von("vorschlag", b.id).sort((x, y) => x.updatedAt - y.updatedAt);
   const dateien = store.von("datei", b.id).sort((x, y) => (y.datum || "").localeCompare(x.datum || "") || x.updatedAt - y.updatedAt);
   const ART = { plan: "📐 Plan", angebot: "📄 Angebot" };
+  const zeile = (l, v) => (v ? `<div class="zeile"><span class="leise">${l}</span><span>${v}</span></div>` : "");
+  const angebot = b.angebotNr && `Nr. ${esc(b.angebotNr)}${b.angebotDatum ? " vom " + datum(b.angebotDatum) : ""} · ${b.angebotAntwort === "angenommen" || b.rechnungNr ? "angenommen" : b.angebotAntwort === "abgelehnt" ? "abgelehnt" : b.angebotGesendet ? "gesendet, keine Antwort" : "noch nicht gesendet"}`;
+  const rechnung = b.rechnungNr && `Nr. ${esc(b.rechnungNr)}${b.rechnungBetrag != null ? " · " + euro(b.rechnungBetrag) : ""} · ${b.bezahlt ? "bezahlt am " + datum(b.bezahlt) : `<b class="warn">offen</b> <button class="btn klein-btn" id="bezahlt">✓ Bezahlt</button>`}`;
+  const icon = (d) => (d.mime === "application/pdf" ? "📄" : /^image\//.test(d.mime || "") ? "🖼" : /^text\//.test(d.mime || "") ? "📝" : "📎");
   ziel.innerHTML = `
     ${vorschlaege.length ? `<div class="karte zu-pruefen">
       <b>📥 Aus E-Mail – zu prüfen</b>
@@ -180,40 +172,36 @@ function tabInfo(b, ziel) {
         <span class="knoepfe"><button class="btn primaer klein-btn" data-pruefen="${v.id}">Prüfen</button><button class="btn klein-btn" data-verwerfen="${v.id}" aria-label="Verwerfen">✕</button></span>
       </div>`).join("")}
     </div>` : ""}
-    <div class="kacheln">
-      ${karte("Gesamt (netto)", euro(s.stdVk + s.matVk), `#/bericht/${b.id}`)}
-      ${karte("Stunden", fmt(s.std) + " h" + (s.stdVk ? `<br><small>${euro(s.stdVk)}</small>` : ""), `#/b/${b.id}/stunden`)}
-      ${karte("Material", euro(s.matVk) + (s.zuBestellen || s.bestellt ? `<br><small>${[s.zuBestellen && s.zuBestellen + " zu bestellen", s.bestellt && s.bestellt + " bestellt"].filter(Boolean).join(", ")}</small>` : ""), `#/b/${b.id}/material`)}
-      ${karte("Maße", masse, `#/b/${b.id}/masse`)}
-      ${karte("Grundrisse", plaene, `#/b/${b.id}/plaene`)}
-      ${karte("Fotos", fotoZahl, `#/b/${b.id}/fotos`)}
+    <div class="aktionen">
+      <a class="btn primaer breit" href="#/dok/${b.id}/angebot">📄 Angebot · Rechnung · Aufstellung</a>
+      <button class="btn" id="diktieren-b">🎤 Diktieren</button>
+      <button class="btn" id="bearbeiten">✎ Bearbeiten</button>
+    </div>
+    <div class="karte zahlen">
+      <a href="#/bericht/${b.id}"><small>Gesamt netto</small><b>${euro(s.stdVk + s.matVk)}</b></a>
+      <a href="#/b/${b.id}/stunden"><small>Stunden</small><b>${fmt(s.std)} h</b>${s.stdVk ? `<small>${euro(s.stdVk)}</small>` : ""}</a>
+      <a href="#/b/${b.id}/material"><small>Material</small><b>${euro(s.matVk)}</b>${s.zuBestellen ? `<small class="warn">${s.zuBestellen} zu bestellen</small>` : s.bestellt ? `<small>${s.bestellt} bestellt</small>` : ""}</a>
     </div>
     <div class="karte info">
       <div class="zeile"><span class="leise">Status</span><span class="status ${b.status || "geplant"}">${STATUS[b.status] || "Geplant"}</span></div>
-      ${b.kunde ? `<div class="zeile"><span class="leise">Kunde</span><span>${esc(b.kunde)}</span></div>` : ""}
-      ${b.telefon ? `<div class="zeile"><span class="leise">Telefon</span><a class="link" href="tel:${esc(b.telefon.replace(/\s/g, ""))}">${esc(b.telefon)}</a></div>` : ""}
-      ${b.email ? `<div class="zeile"><span class="leise">E-Mail</span><a class="link" href="mailto:${esc(b.email)}">${esc(b.email)}</a></div>` : ""}
-      ${b.adresse ? `<div class="zeile"><span class="leise">Adresse</span><a class="link" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.adresse)}">${esc(b.adresse)}</a></div>` : ""}
-      ${b.beginn ? `<div class="zeile"><span class="leise">Beginn</span><span>${datum(b.beginn)}</span></div>` : ""}
-      ${b.ende ? `<div class="zeile"><span class="leise">Fertig bis</span><span>${datum(b.ende)}</span></div>` : ""}
-      <div class="zeile"><span class="leise">MwSt.</span><span>${fmt(preise.mwst(b))} %${b.mwst ? "" : " (Standard)"}</span></div>
-      ${b.angebotNr ? `<div class="zeile"><span class="leise">Angebot</span><span>Nr. ${esc(b.angebotNr)}${b.angebotDatum ? " vom " + datum(b.angebotDatum) : ""} · ${b.angebotAntwort === "angenommen" || b.rechnungNr ? "angenommen" : b.angebotAntwort === "abgelehnt" ? "abgelehnt" : b.angebotGesendet ? "gesendet, keine Antwort" : "noch nicht gesendet"}</span></div>` : ""}
-      ${b.rechnungNr ? `<div class="zeile"><span class="leise">Rechnung</span><span>Nr. ${esc(b.rechnungNr)}${b.rechnungBetrag != null ? " · " + euro(b.rechnungBetrag) : ""} · ${b.bezahlt ? "bezahlt am " + datum(b.bezahlt) : `<b class="warn">offen</b> <button class="btn klein-btn" id="bezahlt">✓ Bezahlt</button>`}</span></div>` : ""}
-      ${b.baugenehmigung ? `<div class="zeile"><span class="leise">Baugenehmigung</span><span>${esc(b.baugenehmigung)}</span></div>` : ""}
-      ${b.bauparzelle ? `<div class="zeile"><span class="leise">Bauparzelle</span><span>${esc(b.bauparzelle)}</span></div>` : ""}
+      ${zeile("Kunde", esc(b.kunde))}
+      ${zeile("Telefon", b.telefon && `<a class="link" href="tel:${esc(b.telefon.replace(/\s/g, ""))}">${esc(b.telefon)}</a>`)}
+      ${zeile("E-Mail", b.email && `<a class="link" href="mailto:${esc(b.email)}">${esc(b.email)}</a>`)}
+      ${zeile("Adresse", b.adresse && `<a class="link" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.adresse)}">${esc(b.adresse)}</a>`)}
+      ${zeile("Zeitraum", [b.beginn && "ab " + datum(b.beginn), b.ende && "bis " + datum(b.ende)].filter(Boolean).join(" "))}
+      ${zeile("MwSt.", `${fmt(preise.mwst(b))} %${b.mwst ? "" : " (Standard)"}`)}
+      ${zeile("Angebot", angebot)}
+      ${zeile("Rechnung", rechnung)}
+      ${zeile("Baugenehmigung", esc(b.baugenehmigung))}
+      ${zeile("Bauparzelle", esc(b.bauparzelle))}
       ${b.notiz ? `<div class="notiz">${esc(b.notiz)}</div>` : ""}
     </div>
     ${dateien.length ? `<h2>Anhänge (${dateien.length})</h2>
-    <div class="liste">${dateien.map((d) => `<div class="karte eintrag datei" data-datei="${d.id}" role="button" tabindex="0">
-      <div class="zeile"><b>${d.mime === "application/pdf" ? "📄" : /^image\//.test(d.mime || "") ? "🖼" : /^text\//.test(d.mime || "") ? "📝" : "📎"} ${esc(d.name)}</b><button class="mini" data-datei-weg="${d.id}" aria-label="Löschen">🗑</button></div>
-      <div class="leise klein">${esc([{ plan: "Plan", angebot: "Angebot" }[d.art], d.quelle && `aus ${d.quelle}`, d.datum && datum(d.datum), d.groesse && Math.round(d.groesse / 1024) + " KB"].filter(Boolean).join(" · "))}</div>
+    <div class="karte liste-kompakt">${dateien.map((d) => `<div class="zeile datei" data-datei="${d.id}" role="button" tabindex="0">
+      <span class="datei-name">${icon(d)} ${esc(d.name)}<small class="leise">${esc([{ plan: "Plan", angebot: "Angebot", dokument: "Dokument" }[d.art], d.quelle && `aus ${d.quelle}`, d.datum && datum(d.datum), d.groesse && Math.round(d.groesse / 1024) + " KB"].filter(Boolean).join(" · "))}</small></span>
+      <button class="mini" data-datei-weg="${d.id}" aria-label="Löschen">🗑</button>
     </div>`).join("")}</div>` : ""}
-    <div class="knopfreihe">
-      <button class="btn" id="bearbeiten">✎ Bearbeiten</button>
-      <button class="btn" id="diktieren-b">🎤 Diktieren</button>
-      <a class="btn primaer" href="#/dok/${b.id}/angebot">📄 Angebot / Rechnung</a>
-      <a class="btn" href="#/bericht/${b.id}">🖨 Bericht / PDF</a>
-    </div>`;
+    <div class="knopfreihe"><a class="btn" href="#/bericht/${b.id}">🖨 Bericht / Leistungsnachweis</a></div>`;
   $("#bearbeiten").onclick = () => baustelleBearbeiten(b);
   $("#diktieren-b").onclick = () => diktieren(b.id);
   $("#bezahlt")?.addEventListener("click", async () => { await store.speichern({ ...store.get(b.id), bezahlt: heute() }); zeigen(); });
@@ -497,254 +485,22 @@ function ansichtBericht(id) {
 }
 
 // ----- Einstellungen -----
-function ansichtEinstellungen() {
-  kopf("Einstellungen", "#/");
-  const adr = sync.serverAdresse();
-  inhalt.innerHTML = `
-    <h2>Synchronisation</h2>
-    <form class="karte form" id="sync-form">
-      <p class="leise klein" id="sync-info"></p>
-      <label class="feld"><span>Server-Adresse</span>
-        <input name="server" placeholder="${esc(location.origin)}" value="${esc(store.getMeta("server", ""))}" autocomplete="off" autocapitalize="off">
-      </label>
-      <p class="leise klein">Leer lassen, wenn die App direkt vom Server zu Hause geöffnet wurde (Standard). Aktuell: <b>${esc(adr || "–")}</b></p>
-      <label class="feld"><span>Sync-Passwort (falls am Server gesetzt)</span>
-        <input name="passwort" type="password" value="${esc(store.getMeta("passwort", ""))}" autocomplete="off">
-      </label>
-      <div class="knopfreihe"><button class="btn primaer" type="submit">Speichern &amp; jetzt synchronisieren</button></div>
-    </form>
-
-    ${update.bereichHtml()}
-
-    <h2>Allgemein</h2>
-    <form class="karte form" id="allg-form">
-      <label class="feld"><span>Mein Name (Vorschlag bei Stunden)</span><input name="name" value="${esc(store.getMeta("name", ""))}"></label>
-      <p class="leise klein">Stundensätze und Materialpreise pflegst du in der <a class="link" href="#/preise">Preisliste</a>.</p>
-      <div class="knopfreihe"><button class="btn" type="submit">Speichern</button></div>
-    </form>
-
-    <h2>☁️ Sicherung in die Cloud</h2>
-    <form class="karte form" id="cloud-form">
-      <p class="klein" id="cloud-status">Status wird geprüft …</p>
-      <p class="leise klein">Einmal am Tag legt der Server eine Sicherung (Daten, alle Fotos, alle Anhänge) in einen Ordner, den
-        <b>Google Drive für Desktop</b> automatisch in deine Google Cloud hochlädt (meist <b>G:\Meine Ablage</b>).
-        KI-Schlüssel und Gmail-Passwort werden nicht mitgesichert.</p>
-      <label class="feld"><span>Sicherungsordner</span><input name="ordner" autocomplete="off" placeholder="z.B. G:\Meine Ablage\Baustellen-Sicherung"></label>
-      <label class="feld check"><input type="checkbox" name="aktiv"><span>Tägliche Sicherung an</span></label>
-      <div class="knopfreihe"><button class="btn" type="submit">Speichern</button><button class="btn" type="button" id="cloud-jetzt">Jetzt sichern</button></div>
-    </form>
-
-    <h2>Kundenordner auf dem PC</h2>
-    <form class="karte form" id="ordner-form">
-      <p class="klein" id="ordner-status">Status wird geprüft …</p>
-      <p class="leise klein">Auf dem PC mit dem Server entsteht für jede Baustelle ein Ordner <b>Kunde\Baustelle</b> mit den Unterordnern
-        <b>Fotos</b> (alle Fotos aus der App) und <b>Dokumente</b> (Anhänge aus E-Mails usw.) und einer <b>Infos.txt</b>.
-        Dateien, die du am PC in einen Baustellen-Ordner legst, erscheinen in der App unter „Anhänge“.
-        Es wird nie etwas gelöscht – Gelöschtes kommt in den Ordner „_Gelöscht“. Am besten einen neuen, leeren Ordner wählen.</p>
-      <label class="feld"><span>Ordner auf dem PC</span><input name="wurzel" autocomplete="off" placeholder="z.B. C:\Kunden"></label>
-      <label class="feld check"><input type="checkbox" name="aktiv"><span>Kundenordner an</span></label>
-      <div class="knopfreihe"><button class="btn" type="submit">Speichern</button><button class="btn" type="button" id="ordner-jetzt">Jetzt abgleichen</button></div>
-    </form>
-
-    <h2>E-Mail (Gmail): Eingang und Senden</h2>
-    <form class="karte form" id="mail-form">
-      <p class="klein" id="mail-status">Status wird geprüft …</p>
-      <p class="leise klein">Der Server schaut alle 5 Minuten in dein Gmail-Postfach (nur lesen – nichts wird markiert, verschoben oder gelöscht).
-        Mails mit Plänen oder Angeboten als Anhang werden vom KI-Assistenten eingeordnet: daraus wird eine Baustelle mit den Anhängen und
-        Vorschlägen zum Prüfen. Braucht den KI-Assistenten (unten) und ein <b>App-Passwort</b> von Google (nicht das normale Passwort).
-        Mit denselben Zugangsdaten verschickt die App auch Angebote an Kunden und Bestellungen an Lieferanten – dafür reicht es,
-        Adresse und App-Passwort zu speichern (auch ohne „E-Mail-Eingang an“).</p>
-      <label class="feld"><span>Gmail-Adresse</span><input name="email" type="email" autocomplete="off" placeholder="name@gmail.com"></label>
-      <label class="feld"><span>App-Passwort (16 Zeichen)</span><input name="passwort" type="password" autocomplete="off" placeholder="nur nötig beim ersten Mal oder zum Ändern"></label>
-      <div class="felder">
-        <label class="feld check halb"><input type="checkbox" name="aktiv"><span>E-Mail-Eingang an</span></label>
-        <label class="feld halb"><span>Beim Einschalten auch ältere Mails</span><select name="tage"><option value="0">nur neue</option><option value="3">letzte 3 Tage</option><option value="7">letzte 7 Tage</option><option value="14">letzte 14 Tage</option></select></label>
-      </div>
-      <label class="feld"><span>Lieferanten – je Zeile einer, mit E-Mail für Bestellungen (z.B. „Innerhofer; bestellung@innerhofer.it“). Bei Mails von ihnen wird der Endkunde aus dem Dokument genommen, nie der Lieferant.</span><textarea name="lieferanten" rows="3" placeholder="Innerhofer; bestellung@innerhofer.it&#10;Bauexpert; info@bauexpert.it"></textarea></label>
-      <div class="knopfreihe"><button class="btn" type="submit">Speichern &amp; testen</button><button class="btn" type="button" id="mail-jetzt">Jetzt prüfen</button></div>
-      <div id="mail-verlauf"></div>
-    </form>
-
-    <h2>KI-Assistent (Plan auslesen, Angebote einlesen)</h2>
-    <form class="karte form" id="ki-form">
-      <p class="klein" id="ki-status">Status wird geprüft …</p>
-      <p class="leise klein">Der KI-Assistent nutzt Claude von Anthropic und läuft über deinen Server zu Hause. Dafür brauchst du einen eigenen
-        <b>API-Schlüssel</b>: auf <b>console.anthropic.com</b> registrieren, Guthaben aufladen, unter „API Keys“ einen Schlüssel erstellen und hier einfügen.
-        Kosten je Auswertung meist wenige Cent. Pläne und Angebote werden dafür an Anthropic geschickt.</p>
-      <label class="feld"><span>API-Schlüssel (sk-ant-…)</span><input name="apiKey" type="password" autocomplete="off" placeholder="wird nur auf dem PC gespeichert"></label>
-      <div class="knopfreihe"><button class="btn" type="submit">Schlüssel speichern</button></div>
-    </form>
-
-    <h2>Firmendaten (für Angebot &amp; Rechnung)</h2>
-    ${dokument.firmaFormular()}
-
-    <h2>Datensicherung</h2>
-    <div class="karte form">
-      <p class="leise klein">Der Server zu Hause legt jeden Tag automatisch eine Sicherung an. Zusätzlich kannst du hier alles als Datei speichern.</p>
-      <div class="knopfreihe">
-        <button class="btn" id="export">⬇ Sicherung speichern</button>
-        <label class="btn">⬆ Sicherung einspielen<input type="file" id="import" accept=".json,application/json" hidden></label>
-        <button class="btn" id="csv">⬇ Stunden &amp; Material als CSV (Excel)</button>
-      </div>
-    </div>
-    <p class="leise klein mitte">Geräte-ID ${esc(store.getMeta("deviceId").slice(0, 8))} · ${store.alles().filter((r) => !r.deleted).length} Einträge</p>`;
-  sync.beiStatus((s) => $("#sync-info")?.replaceChildren(syncInfoText(s)))();
-
-  $("#sync-form").onsubmit = async (e) => {
-    e.preventDefault();
-    await store.setMeta("server", e.target.server.value.trim());
-    await store.setMeta("passwort", e.target.passwort.value);
-    await store.setMeta("seq", 0); // bei neuem Server alles neu abgleichen
-    await sync.jetzt();
-    ansichtEinstellungen();
+// ---------- Hauptnavigation ----------
+const NAV = { "": "start", b: "start", plan: "start", bericht: "start", dok: "start", offen: "offen", bestellen: "bestellen", preise: "preise", einstellungen: "einstellungen" };
+function navAktualisieren(teil) {
+  const aktiv = NAV[teil] || "start";
+  const zahlen = {
+    offen: offen.zaehler(),
+    bestellen: store.liste("material", (m) => m.status === "zu_bestellen" && store.get(m.baustelleId)).length,
+    einstellungen: update.verfuegbar() ? 1 : 0,
   };
-  dokument.firmaVerknuepfen();
-  update.verknuepfen();
-  const kiText = (st) => !st ? "⚪ Server nicht erreichbar – der Status kann nur geprüft werden, wenn der PC erreichbar ist."
-    : !st.paket ? "🟠 Auf dem PC fehlt das KI-Paket – Server einmal mit start-windows.bat neu starten (mit Internet)."
-    : st.schluessel ? "🟢 Bereit" : "🟠 Noch kein API-Schlüssel hinterlegt";
-  ki.status().then((st) => { const el = $("#ki-status"); if (el) el.textContent = kiText(st); });
-  const mailAnzeigen = (m) => {
-    const form = $("#mail-form");
-    if (!form) return;
-    $("#mail-status").textContent = !m ? "⚪ Server nicht erreichbar – Einstellungen nur möglich, wenn der PC erreichbar ist."
-      : !m.paket ? "🟠 Auf dem PC fehlen die Pakete – Server einmal mit start-windows.bat neu starten (mit Internet)."
-      : !m.aktiv ? "⚪ Aus"
-      : m.fehler ? "🟠 " + m.fehler
-      : `🟢 An – ${m.email}${m.letzterAbruf ? ", zuletzt geprüft " + new Date(m.letzterAbruf).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : ""}${m.laeuft ? " (prüft gerade …)" : ""}`;
-    if (m) {
-      if (!form.email.value) form.email.value = m.email || "";
-      if (!form.lieferanten.dataset.geladen && m.lieferanten) { form.lieferanten.value = m.lieferanten.join("\n"); form.lieferanten.dataset.geladen = "1"; }
-      form.aktiv.checked = m.aktiv;
-      $("#mail-verlauf").innerHTML = m.verlauf?.length ? `<p class="leise klein"><b>Zuletzt:</b></p><ul class="mail-verlauf">${m.verlauf.map((v) =>
-        `<li><small class="leise">${new Date(v.zeit).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</small> ${v.betreff ? `<b>${esc(v.betreff)}</b> ` : ""}${esc(v.text)}</li>`).join("")}</ul>` : "";
-    }
-  };
-  ki.mailStatus().then(mailAnzeigen);
-  const ordnerAnzeigen = (o) => {
-    const form = $("#ordner-form");
-    if (!form) return;
-    $("#ordner-status").textContent = !o ? "⚪ Server nicht erreichbar – Einstellungen nur möglich, wenn der PC erreichbar ist."
-      : !o.aktiv ? "⚪ Aus"
-      : o.fehler ? "🟠 " + o.fehler
-      : `🟢 An – ${o.wurzel}${o.letzterLauf ? ", zuletzt abgeglichen " + new Date(o.letzterLauf).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : ""}` +
-        (o.zaehler && (o.zaehler.fotos || o.zaehler.dokumente || o.zaehler.importiert) ? ` (neu: ${o.zaehler.fotos} Fotos, ${o.zaehler.dokumente} Dokumente, ${o.zaehler.importiert} vom PC)` : "");
-    if (o) {
-      if (!form.wurzel.value) form.wurzel.value = o.wurzel || "";
-      form.wurzel.placeholder = o.vorschlag || form.wurzel.placeholder;
-      form.aktiv.checked = o.aktiv;
-    }
-  };
-  ki.ordnerStatus().then(ordnerAnzeigen);
-  const cloudAnzeigen = (c) => {
-    const form = $("#cloud-form");
-    if (!form) return;
-    $("#cloud-status").textContent = !c ? "⚪ Server nicht erreichbar – Einstellungen nur möglich, wenn der PC erreichbar ist."
-      : !c.aktiv ? (c.vorschlag?.googleDrive ? "⚪ Aus – Google Drive wurde auf dem PC gefunden, der Ordner ist schon eingetragen." : "⚪ Aus – Google Drive für Desktop wurde auf dem PC nicht gefunden.")
-      : c.fehler ? "🟠 " + c.fehler
-      : c.laeuft ? "🔵 Sichert gerade …"
-      : `🟢 An – letzte Sicherung ${c.letzte ? new Date(c.letzte).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "noch keine"}`;
-    if (c) {
-      if (!form.ordner.value) form.ordner.value = c.ordner || c.vorschlag?.pfad || "";
-      form.aktiv.checked = c.aktiv;
-    }
-  };
-  ki.cloudStatus().then(cloudAnzeigen);
-  $("#cloud-form").onsubmit = async (e) => {
-    e.preventDefault();
-    const f = e.target, knopf = f.querySelector("button[type=submit]");
-    try {
-      cloudAnzeigen(await ki.cloudEinstellungen({ ordner: f.ordner.value.trim(), aktiv: f.aktiv.checked }));
-      knopf.textContent = "✓ Gespeichert";
-      setTimeout(() => ki.cloudStatus().then(cloudAnzeigen), 4000);
-    } catch (err) {
-      alert(err.message === "Failed to fetch" ? "Der Server ist nicht erreichbar." : err.message);
-    }
-  };
-  $("#cloud-jetzt").onclick = async () => {
-    $("#cloud-status").textContent = "🔵 Sichert gerade …";
-    try { cloudAnzeigen(await ki.cloudSichern()); } catch (err) { alert(err.message); cloudAnzeigen(await ki.cloudStatus()); }
-  };
-  $("#ordner-form").onsubmit = async (e) => {
-    e.preventDefault();
-    const f = e.target, knopf = f.querySelector("button[type=submit]");
-    try {
-      ordnerAnzeigen(await ki.ordnerEinstellungen({ wurzel: f.wurzel.value.trim(), aktiv: f.aktiv.checked }));
-      knopf.textContent = "✓ Gespeichert";
-      setTimeout(() => ki.ordnerStatus().then(ordnerAnzeigen), 3000);
-    } catch (err) {
-      alert(err.message === "Failed to fetch" ? "Der Server ist nicht erreichbar." : err.message);
-    }
-  };
-  $("#ordner-jetzt").onclick = async () => {
-    try { ordnerAnzeigen(await ki.ordnerAbgleichen()); } catch (err) { alert(err.message); }
-  };
-  $("#mail-form").onsubmit = async (e) => {
-    e.preventDefault();
-    const f = e.target, knopf = f.querySelector("button[type=submit]");
-    knopf.disabled = true; knopf.textContent = "Teste Verbindung …";
-    try {
-      mailAnzeigen(await ki.mailEinstellungen({
-        email: f.email.value.trim(), passwort: f.passwort.value, aktiv: f.aktiv.checked, tage: f.tage.value,
-        lieferanten: f.lieferanten.value.split("\n").map((x) => x.trim()).filter(Boolean),
-      }));
-      f.passwort.value = "";
-      knopf.textContent = "✓ Gespeichert";
-    } catch (err) {
-      alert(err.message === "Failed to fetch" ? "Der Server ist nicht erreichbar." : err.message);
-      knopf.textContent = "Speichern & testen";
-    } finally {
-      knopf.disabled = false;
-    }
-  };
-  $("#mail-jetzt").onclick = async () => {
-    mailAnzeigen(await ki.mailPruefen().catch(() => null));
-    setTimeout(() => ki.mailStatus().then(mailAnzeigen), 4000);
-  };
-  $("#ki-form").onsubmit = async (e) => {
-    e.preventDefault();
-    const knopf = e.target.querySelector("button");
-    try {
-      const st = await ki.schluesselSpeichern(e.target.apiKey.value);
-      e.target.apiKey.value = "";
-      $("#ki-status").textContent = kiText(st);
-      knopf.textContent = "✓ Gespeichert";
-    } catch (err) {
-      alert(err.message === "Failed to fetch" ? "Der Server ist nicht erreichbar." : err.message);
-    }
-  };
-  $("#allg-form").onsubmit = async (e) => {
-    e.preventDefault();
-    await store.setMeta("name", e.target.name.value.trim());
-    e.target.querySelector("button").textContent = "✓ Gespeichert";
-  };
-  $("#export").onclick = () => herunterladen(`baustellen-sicherung-${heute()}.json`, JSON.stringify({ app: "baustellen", version: 1, records: store.alles() }), "application/json");
-  $("#import").onchange = async (e) => {
-    const datei = e.target.files[0];
-    if (!datei) return;
-    try {
-      const daten = JSON.parse(await datei.text());
-      const n = await store.einspielen(daten.records || []);
-      alert(`${n} Einträge übernommen.`);
-    } catch {
-      alert("Die Datei konnte nicht gelesen werden.");
-    }
-    ansichtEinstellungen();
-  };
-  $("#csv").onclick = csvExport;
-}
-
-function csvExport() {
-  const zelle = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const z = (n) => (n == null ? "" : String(Math.round(n * 100) / 100).replace(".", ","));
-  const name = (id) => store.get(id)?.name || "";
-  const zeilen = [["Art", "Baustelle", "Datum", "Wer / Material", "Tätigkeit / Notiz", "Stundensatz / Status", "Von", "Bis", "Stunden", "Menge", "Einheit", "EK je Einheit", "Kundenpreis je Einheit", "EK gesamt", "Kunde gesamt"]];
-  const nachD = (a, b) => (a.datum || "").localeCompare(b.datum || "");
-  for (const s of store.liste("stunden").sort(nachD))
-    zeilen.push(["Stunden", name(s.baustelleId), s.datum, s.person, s.taetigkeit, s.satz, s.von, s.bis, z(zahl(s.stunden)), "", "", "", z(zahl(s.stundenpreis)), "", z(preise.stdVk(s))]);
-  for (const m of store.liste("material").sort(nachD))
-    zeilen.push(["Material", name(m.baustelleId), m.datum, m.bezeichnung, m.notiz, preise.MSTATUS[m.status] || "Vorhanden", "", "", "", z(zahl(m.menge)), m.einheit, z(zahl(m.preis)), z(zahl(m.vk)), z(preise.matEk(m)), z(preise.matVk(m))]);
-  herunterladen(`baustellen-${heute()}.csv`, "\ufeff" + zeilen.map((r) => r.map(zelle).join(";")).join("\r\n"), "text/csv");
+  for (const a of document.querySelectorAll("#hauptnav a")) {
+    const k = a.dataset.nav;
+    a.classList.toggle("aktiv", k === aktiv);
+    if (k === aktiv) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    const z = a.querySelector(".nav-zahl");
+    if (z) { z.hidden = !zahlen[k]; if (!z.classList.contains("punkt")) z.textContent = zahlen[k] > 99 ? "99+" : zahlen[k]; }
+  }
 }
 
 // ---------- Routing ----------
@@ -757,12 +513,13 @@ function zeigen() {
   if (teile[0] === "b" && teile[1]) ansichtBaustelle(teile[1], teile[2]);
   else if (teile[0] === "plan" && teile[1]) ansichtPlan(teile[1]);
   else if (teile[0] === "bericht" && teile[1]) ansichtBericht(teile[1]);
-  else if (teile[0] === "einstellungen") { ansichtEinstellungen(); if (teile[1] === "update") setTimeout(() => $("#update-bereich")?.scrollIntoView(), 0); }
+  else if (teile[0] === "einstellungen") einstellungen.ansicht(kopf, inhalt, teile[1]);
   else if (teile[0] === "offen") offen.ansicht(kopf, inhalt);
   else if (teile[0] === "preise") preise.ansichtPreisliste(kopf, inhalt, teile[1] || "material");
   else if (teile[0] === "dok" && teile[1]) dokument.ansicht(kopf, inhalt, teile[1], teile[2]);
   else if (teile[0] === "bestellen") preise.ansichtBestellen(kopf, inhalt);
   else ansichtListe();
+  navAktualisieren(teile[0]);
 }
 
 let altHash = location.hash;
@@ -777,10 +534,12 @@ window.addEventListener("hashchange", () => {
 let neuZeichnenAusstehend = false;
 store.beiAenderung((quelle) => {
   if (quelle !== "sync") return;
-  if (aktuellerEditor || offenerBetrachter || dialog.open || document.activeElement?.id === "suche") { neuZeichnenAusstehend = true; return; }
+  const tippt = document.activeElement?.matches?.("#inhalt input, #inhalt textarea, #inhalt select");
+  if (aktuellerEditor || offenerBetrachter || dialog.open || tippt) { neuZeichnenAusstehend = true; return; }
   zeigen();
 });
-dialog.addEventListener("close", () => { if (neuZeichnenAusstehend && !aktuellerEditor) { neuZeichnenAusstehend = false; setTimeout(zeigen, 0); } });
+const nachholen = () => { if (neuZeichnenAusstehend && !aktuellerEditor && !dialog.open) { neuZeichnenAusstehend = false; setTimeout(zeigen, 0); } };
+dialog.addEventListener("close", nachholen);
 
 // ---------- Start ----------
 (async () => {
@@ -795,6 +554,6 @@ dialog.addEventListener("close", () => { if (neuZeichnenAusstehend && !aktueller
   zeigen();
   sync.starten();
   // Gibt es eine neue Version? Dann auf der Startseite einen Hinweis zeigen
-  update.status().then((s) => { if (s?.verfuegbar && /^#?\/?$/.test(location.hash)) zeigen(); });
+  update.status().then((s) => { if (s?.verfuegbar) { if (/^#?\/?$/.test(location.hash)) zeigen(); else navAktualisieren(location.hash.split("/")[1] || ""); } });
   if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

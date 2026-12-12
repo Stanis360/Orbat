@@ -67,7 +67,7 @@ export function diktieren(vorgabeId = "") {
     if (!text) { info.textContent = "Bitte zuerst etwas diktieren oder tippen."; return; }
     const st = await ki.status();
     if (!st) { info.textContent = "⚠ Der Server zu Hause ist nicht erreichbar. Der Text bleibt gespeichert – später nochmal „Auswerten“."; return; }
-    if (!st.paket || !st.schluessel) { info.textContent = "⚠ Der KI-Assistent ist noch nicht eingerichtet (⚙ Einstellungen)."; return; }
+    if (!st.paket || !st.schluessel) { info.textContent = "⚠ Der KI-Assistent ist noch nicht eingerichtet (Mehr → KI-Assistent)."; return; }
     const sende = form.querySelector("button[type=submit]");
     sende.disabled = true; sende.textContent = "Wertet aus …";
     info.textContent = "Das dauert meist 10–30 Sekunden.";
