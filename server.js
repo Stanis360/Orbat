@@ -263,7 +263,7 @@ const server = http.createServer(async (req, res) => {
         return antwort(res, 400, { fehler: e.message });
       }
     }
-    const kiAuftrag = { "/api/ki/plan": ki.planAuslesen, "/api/ki/angebot": ki.angebotAuslesen }[url.pathname];
+    const kiAuftrag = { "/api/ki/plan": ki.planAuslesen, "/api/ki/angebot": ki.angebotAuslesen, "/api/ki/diktat": ki.diktatAuswerten }[url.pathname];
     if (kiAuftrag && req.method === "POST") {
       try {
         const daten = JSON.parse((await body(req)).toString("utf8"));

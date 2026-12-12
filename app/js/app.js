@@ -5,6 +5,7 @@ import * as fotos from "./fotos.js";
 import * as preise from "./preise.js";
 import * as dokument from "./dokument.js";
 import * as ki from "./ki.js";
+import { diktieren } from "./diktat.js";
 import { $, esc, zahl, fmt, euro, heute, datum, nachDatum, formular, herunterladen, dialog } from "./ui.js";
 
 const inhalt = $("#inhalt");
@@ -86,6 +87,7 @@ function ansichtListe() {
   const bestellen = store.liste("material", (m) => m.status === "zu_bestellen" && store.get(m.baustelleId)).length;
   inhalt.innerHTML = `
     <div class="knopfreihe oben">
+      <button class="btn" id="diktieren">🎤 Diktieren</button>
       <a class="btn" href="#/preise">📋 Preisliste</a>
       <a class="btn ${bestellen ? "hinweis-btn" : ""}" href="#/bestellen">🛒 Bestellungen${bestellen ? ` <span class="zaehler">${bestellen}</span>` : ""}</a>
     </div>
@@ -114,6 +116,7 @@ function ansichtListe() {
   });
   inhalt.querySelectorAll("[data-filter]").forEach((b) => (b.onclick = async () => { await store.setMeta("filter", b.dataset.filter); ansichtListe(); }));
   $("#neu").onclick = () => baustelleBearbeiten();
+  $("#diktieren").onclick = () => diktieren();
 }
 
 const baustelleFelder = (b) => [
@@ -200,10 +203,12 @@ function tabInfo(b, ziel) {
     </div>`).join("")}</div>` : ""}
     <div class="knopfreihe">
       <button class="btn" id="bearbeiten">✎ Bearbeiten</button>
+      <button class="btn" id="diktieren-b">🎤 Diktieren</button>
       <a class="btn primaer" href="#/dok/${b.id}/angebot">📄 Angebot / Rechnung</a>
       <a class="btn" href="#/bericht/${b.id}">🖨 Bericht / PDF</a>
     </div>`;
   $("#bearbeiten").onclick = () => baustelleBearbeiten(b);
+  $("#diktieren-b").onclick = () => diktieren(b.id);
   ziel.querySelectorAll("[data-pruefen]").forEach((el) => (el.onclick = () => ki.vorschlagPruefen(b, store.get(el.dataset.pruefen))));
   ziel.querySelectorAll("[data-verwerfen]").forEach((el) => (el.onclick = async () => {
     if (!confirm("Diesen Vorschlag verwerfen? Der Anhang selbst bleibt erhalten.")) return;

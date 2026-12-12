@@ -189,6 +189,22 @@ h2 { display: flex; align-items: center; justify-content: space-between; gap: 8p
 .bestell-auswahl .feld.check { min-height: 34px; }
 .bestell-auswahl .feld.check span { font-size: 14px; }
 
+/* ---------- Diktieren ---------- */
+.diktat textarea { width: 100%; padding: 10px; font: inherit; font-size: 16px; border: 1px solid var(--linie); border-radius: 10px; background: var(--bg); color: var(--text); margin-top: 8px; }
+.btn.mikro { width: 100%; min-height: 56px; font-size: 17px; }
+.btn.mikro.an { background: var(--rot); color: #fff; border-color: transparent; animation: puls 1s infinite alternate; }
+.diktat-vorschau h4 { margin: 14px 0 4px; }
+.d-zeile { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; border-top: 1px solid var(--linie); }
+.d-zeile input:not([type=checkbox]), .d-zeile select { min-height: 38px; padding: 4px 6px; font-size: 15px; border: 1px solid var(--linie); border-radius: 8px; background: var(--bg); color: var(--text); width: 84px; }
+.d-zeile input[type=date] { width: 140px; }
+.d-zeile select { width: auto; min-width: 130px; }
+.d-zeile .einh { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; color: var(--leise); }
+.d-zeile .einh input { width: 70px; }
+.d-zeile .breit { flex: 1 1 180px; width: auto; }
+.d-zeile input[type=checkbox] { width: 20px; height: 20px; margin: 0; }
+.d-zeile small { flex-basis: 100%; padding-left: 28px; font-size: 12px; }
+.diktat-vorschau textarea { width: 100%; padding: 8px; font: inherit; border: 1px solid var(--linie); border-radius: 10px; background: var(--bg); color: var(--text); }
+
 /* ---------- KI-Assistent ---------- */
 .ki-warten { text-align: center; padding: 28px 20px 16px; }
 .kreisel { width: 44px; height: 44px; margin: 0 auto 14px; border-radius: 50%; border: 4px solid var(--linie); border-top-color: var(--akzent); animation: dreh 1s linear infinite; }
