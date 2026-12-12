@@ -2,6 +2,7 @@
 // Firmendaten liegen in einem eigenen Datensatz (id "firma"), damit sie auf alle Geräte synchronisiert werden.
 import * as store from "./store.js";
 import * as preise from "./preise.js";
+import * as sync from "./sync.js";
 import { $, esc, zahl, fmt, datum, heute, formular } from "./ui.js";
 
 export const ARTEN = { angebot: "Angebot", rechnung: "Rechnung", aufstellung: "Aufstellung" };
@@ -9,6 +10,8 @@ export const ARTEN = { angebot: "Angebot", rechnung: "Rechnung", aufstellung: "A
 const schluesselVon = (art) => (art === "aufstellung" ? "rechnung" : art);
 const STANDARD_SATZ = "Ausgeführte Arbeiten laut beiliegender Aufstellung – Baustelle {adresse}";
 const FIRMA_ID = "firma";
+// Letzte Meldung der PDF-Ablage – bleibt stehen, auch wenn die Seite neu aufgebaut wird
+let pdfMeldung = null;
 
 export const firma = () => store.get(FIRMA_ID) || {};
 export async function firmaSpeichern(daten) {
@@ -139,7 +142,9 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
         </div>
         <small class="leise">Änderungen hier gelten nur für diese Baustelle. Die Vorlage für alle änderst du unter ⚙ Einstellungen → Firmendaten.</small>
       </div>` : ""}
+      <p class="leise klein" id="pdf-meldung">${pdfMeldung && pdfMeldung.id === id && pdfMeldung.art === art && Date.now() - pdfMeldung.zeit < 3 * 60000 ? esc(pdfMeldung.text) : "Beim Drucken wird das Dokument automatisch als PDF in der Baustelle abgelegt (Anhänge und Kundenordner auf dem PC)."}</p>
       <div class="knopfreihe"><button class="btn primaer" id="drucken">🖨 Drucken / als PDF speichern</button>
+        <button class="btn" id="pdf-ablegen">📁 Nur als PDF ablegen</button>
         <button class="btn" id="kunde">✎ Kundendaten &amp; Baustelle</button></div>
     </div>
 
@@ -246,16 +251,44 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   $("#sb-daten")?.addEventListener("click", (e) => { e.preventDefault(); $("#kunde").click(); });
   $("#kunde-fehlt")?.addEventListener("click", (e) => { e.preventDefault(); $("#kunde").click(); });
   $("#kunde").onclick = () => kundeBearbeiten(store.get(id)).then(() => ansicht(kopf, inhalt, id, art));
-  $("#drucken").onclick = async () => {
-    // Nummer und Datum beim ersten Drucken festhalten und den Zähler weiterzählen
+  // Nummer und Datum beim ersten Drucken/Ablegen festhalten und den Zähler weiterzählen
+  const festhalten = async () => {
     const akt = store.get(id);
     if (!akt[`${sk}Nr`]) {
       await store.speichern({ ...akt, [`${sk}Nr`]: nummer, [`${sk}Datum`]: dokDatum });
       const n = zahl(nummer);
       if (n != null && n >= nr(sk)) await firmaSpeichern({ [`nr_${sk}`]: String(n + 1) });
     }
+  };
+  const titel = istAufstellung ? `Aufstellung ${dokDatum} – ${b.name}` : `${ARTEN[art]} ${nummer} – ${b.name}`;
+  // PDF über den Server zu Hause in der Baustelle ablegen (läuft im Hintergrund)
+  const melden = (text) => {
+    pdfMeldung = { id, art, text, zeit: Date.now() };
+    const el = $("#pdf-meldung");
+    if (el && location.hash.startsWith(`#/dok/${id}/${art}`)) el.textContent = text;
+  };
+  const ablegen = async () => {
+    melden("PDF wird in der Baustelle abgelegt …");
+    try {
+      await sync.jetzt(); // erst abgleichen, damit der Server die (evtl. neue) Baustelle kennt
+      const res = await sync.roh("/api/dokument/pdf", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ baustelleId: id, art, nummer, datum: dokDatum, titel, html: $(".dok").outerHTML }),
+      }, 120000);
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.fehler || "Fehler " + res.status);
+      melden(`✓ „${j.name}“ in der Baustelle abgelegt (Anhänge und Kundenordner).`);
+      sync.bald();
+    } catch (e) {
+      melden("⚠ PDF nicht abgelegt: " + (e.message === "Failed to fetch" || e.name === "AbortError" ? "der Server zu Hause ist gerade nicht erreichbar." : e.message));
+    }
+  };
+  $("#pdf-ablegen").onclick = async () => { await festhalten(); ablegen(); };
+  $("#drucken").onclick = async () => {
+    await festhalten();
+    ablegen();
     const alterTitel = document.title;
-    document.title = `${ARTEN[art]} ${nummer} ${b.kunde || b.name}`.replace(/[\\/:*?"<>|]/g, "-");
+    document.title = titel.replace(/[\\/:*?"<>|]/g, "-");
     print();
     document.title = alterTitel;
   };

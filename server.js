@@ -26,6 +26,7 @@ const MAX_SICHERUNGEN = 30;
 const ki = require("./ki");
 const mail = require("./mail");
 const ordner = require("./ordner");
+const pdf = require("./pdf");
 
 fs.mkdirSync(FOTO_ORDNER, { recursive: true });
 ki.init(DATEN_ORDNER);
@@ -172,6 +173,17 @@ const server = http.createServer(async (req, res) => {
         return antwort(res, 400, { fehler: String(e.message || e) });
       }
     }
+    // ---------- Angebot/Rechnung/Aufstellung als PDF ablegen ----------
+    if (url.pathname === "/api/dokument/pdf" && req.method === "POST") {
+      try {
+        const rec = await pdf.ablegen(JSON.parse((await body(req)).toString("utf8")));
+        console.log(`${new Date().toLocaleTimeString("de-DE")}  PDF abgelegt: ${rec.name}`);
+        return antwort(res, 200, { ok: true, name: rec.name });
+      } catch (e) {
+        return antwort(res, e.status || 500, { fehler: e.message });
+      }
+    }
+
     // ---------- Kundenordner auf dem PC ----------
     if (url.pathname === "/api/ordner/status") return antwort(res, 200, ordner.status());
     if (url.pathname === "/api/ordner/einstellungen" && req.method === "POST") {
@@ -277,6 +289,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 mail.init({ datenOrdner: DATEN_ORDNER, neuerDatensatz, aendern, alle: () => Object.values(bestand.records) });
+pdf.init({ appOrdner: APP_ORDNER, dateiOrdner: path.join(DATEN_ORDNER, "dateien"), alle: () => Object.values(bestand.records), neuerDatensatz, aendern });
 ordner.init({
   datenOrdner: DATEN_ORDNER, dateiOrdner: path.join(DATEN_ORDNER, "dateien"), alle: () => Object.values(bestand.records),
   neuerDatensatz, fotoDatei, dateiPfad: mail.dateiPfad,
@@ -293,6 +306,8 @@ server.listen(PORT, "0.0.0.0", () => {
   const k = ki.status();
   console.log(`  KI-Assistent:         ${!k.paket ? "Paket fehlt (npm install)" : k.schluessel ? "bereit" : "kein API-Schlüssel (in der App unter ⚙ eintragen)"}`);
   const m = mail.status();
+  const pd = pdf.status();
+  console.log(`  PDF-Ablage:           ${pd.bereit ? "bereit (" + pd.browser + ")" : "kein Edge/Chrome gefunden"}`);
   const o = ordner.status();
   console.log(`  Kundenordner:         ${o.aktiv ? o.wurzel : "aus"}`);
   console.log(`  E-Mail-Eingang:       ${!m.paket ? "Paket fehlt (npm install)" : m.aktiv ? "an (" + m.email + ", alle 5 Minuten)" : "aus"}`);

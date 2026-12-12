@@ -36,6 +36,7 @@ Sobald ein Gerät den **kleinen Server auf deinem PC zu Hause** erreicht, gleich
   - Die Einleitungszeile (z.B. „Liefern und verlegen der Wand- und Bodenfliesen für das Bad“) stellst du pro Baustelle ein.
   - **MwSt. pro Baustelle**: Standard, 0 % (z.B. Firmen), 4 %, 5 %, 10 % oder 22 %. Bei 0 % erscheint automatisch dein **Hinweistext** aus den Firmendaten, z.B. der Vermerk zur Umkehr der Steuerschuldnerschaft. Den Wortlaut nimm vom Steuerberater.
   - Deine **Firmendaten** trägst du einmal unter ⚙ Einstellungen ein. Sie werden auf alle Geräte synchronisiert.
+  - **Automatisch als PDF abgelegt:** Beim Drucken (oder mit „📁 Nur als PDF ablegen“) legt der Server zu Hause das Dokument als PDF in der Baustelle ab. Es erscheint unter „Anhänge“ und im Kundenordner unter `Dokumente`. Druckst du dasselbe Dokument (gleiche Art und Nummer) noch einmal, ersetzt es die alte Fassung, die nach `_Gelöscht` wandert. Das PDF erzeugt der auf dem PC vorhandene Microsoft Edge (oder Chrome) ohne sichtbares Fenster.
 - **Kundenordner auf dem PC** (optional): Für jede Baustelle entsteht ein Ordner **Kunde\Baustelle** mit:
   - **Fotos** (alle Fotos aus der App)
   - **Dokumente** (Anhänge und Texte aus E-Mails sowie alles, was man am PC hineinlegt)
@@ -207,6 +208,7 @@ app/js/fotos.js      Fotos verkleinern, Vollbild-Ansicht
 app/js/preise.js     Preisliste, Stundensätze, Material + Bestellstatus, Bestellliste
 app/js/dokument.js   Angebot / Rechnung, Firmendaten
 app/js/ki.js         KI-Assistent: Plan auslesen, Lieferanten-Angebot einlesen (Vorschau + Übernahme)
+pdf.js               Angebot/Rechnung/Aufstellung als PDF ablegen (Edge/Chrome ohne Fenster)
 ordner.js            Kundenordner auf dem PC (Fotos, Dokumente, Infos.txt; neue Dateien vom PC → Anhänge)
 mail.js              E-Mail-Eingang (Gmail per IMAP, nur lesen) → Baustelle, Anhänge, Vorschläge
 ki.js                KI-Auswertung auf dem Server (Claude, Anthropic-SDK), Schlüssel in daten/ki.json
