@@ -137,7 +137,6 @@ function planVorschau(b, erg, { fertig } = {}) {
             <small class="ki-quelle ${(quelle[r.quelle] || quelle.geschaetzt)[1]}">${(quelle[r.quelle] || quelle.geschaetzt)[0]}${r.hinweis ? " – " + esc(r.hinweis) : ""}</small>
           </div>`).join("")}
       </div>
-      ${arbeitTeil}
       <p class="dlg-info" data-info></p>
       <div class="dlg-knoepfe"><span class="platz"></span>
         <button type="button" class="btn" data-abbrechen>Abbrechen</button>
