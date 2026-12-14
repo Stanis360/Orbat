@@ -1,4 +1,4 @@
-// KI-Assistent: Plan auslesen (Maße) und Lieferanten-Angebot einlesen (Material).
+// KI-Assistent: Plan auslesen (Maße) und Lieferschein/Angebot/Rechnung einlesen (Material).
 // Die eigentliche Auswertung macht der Server zu Hause (Claude); hier: Datei
 // auswählen, hochschicken und das Ergebnis zum Prüfen und Übernehmen anzeigen.
 import * as store from "./store.js";
@@ -81,7 +81,7 @@ async function bereitOderErklaeren() {
 }
 
 async function auswerten(pfad, datei, extra = {}) {
-  const w = warten(pfad.endsWith("plan") ? "Plan wird ausgelesen …" : "Angebot wird eingelesen …");
+  const w = warten(pfad.endsWith("plan") ? "Plan wird ausgelesen …" : "Dokument wird eingelesen …");
   try {
     const daten = { ...(await vorbereiten(datei)), ...extra };
     const res = await sync.roh(pfad, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(daten) }, 6 * 60 * 1000);
@@ -431,17 +431,43 @@ function planVorschau(b, erg, { fertig } = {}) {
 }
 
 // =====================================================================
-//  Lieferanten-Angebot einlesen → Material
+//  Lieferschein / Angebot / Rechnung vom Lieferanten einlesen → Material
 // =====================================================================
 export async function angebotEinlesen(b) {
   if (!(await bereitOderErklaeren())) return;
   const datei = await dateiWaehlen("application/pdf,image/*");
   if (!datei) return;
-  // Die Arbeiten aus der Preisliste mitschicken, damit die KI die passende Arbeit vorschlagen kann
-  const erg = await auswerten("/api/ki/angebot", datei, { arbeiten: preisArbeiten().map((a) => ({ name: a.name, einheit: a.einheit || "", kategorie: a.kategorie || "" })) });
+  // Mitschicken: die Arbeiten aus der Preisliste (für passende Arbeit) und das Material,
+  // das schon auf der Baustelle steht (damit nichts doppelt eingetragen wird)
+  const erg = await auswerten("/api/ki/angebot", datei, {
+    arbeiten: preisArbeiten().map((a) => ({ name: a.name, einheit: a.einheit || "", kategorie: a.kategorie || "" })),
+    vorhanden: materialAufBaustelle(b).map((m) => ({ id: m.id, bezeichnung: m.bezeichnung, menge: m.menge, einheit: m.einheit, status: mStatus(m) })),
+  });
   if (!erg) return;
   if (!erg.positionen?.length) { alert("Im Dokument wurden keine Positionen erkannt." + (erg.hinweise ? "\n\n" + erg.hinweise : "")); return; }
   angebotVorschau(b, erg);
+}
+
+// Art des Belegs → Name und Status, der vorgewählt wird
+export const DOKART = {
+  angebot: { name: "Angebot", status: "zu_bestellen" },
+  auftragsbestaetigung: { name: "Auftragsbestätigung", status: "bestellt" },
+  lieferschein: { name: "Lieferschein", status: "vorhanden" },
+  rechnung: { name: "Rechnung", status: "vorhanden" },
+  sonstiges: { name: "Dokument", status: "zu_bestellen" },
+};
+const dokArt = (erg) => DOKART[erg.dokumentart] || DOKART.angebot; // ältere Vorschläge kennen nur Angebote
+const mStatus = (m) => (preise.MSTATUS[m.status] ? m.status : "vorhanden");
+const materialAufBaustelle = (b) => store.von("material", b.id).filter((m) => preise.artVon(m) !== "arbeit");
+const norm = (t) => String(t || "").toLowerCase().replace(/\s+/g, " ").trim();
+// „16.12.2026“ oder „16/12/26“ → „2026-12-16“ (nur wenn gültig und nicht in der Zukunft)
+function isoDatum(t) {
+  const m = String(t || "").match(/(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})/);
+  if (!m) return null;
+  const j = m[3].length === 2 ? 2000 + Number(m[3]) : Number(m[3]);
+  const d = new Date(j, Number(m[2]) - 1, Number(m[1]), 12);
+  if (d.getMonth() !== Number(m[2]) - 1 || d > new Date()) return null;
+  return d.toLocaleDateString("sv-SE");
 }
 
 function treffer(p) {
@@ -453,11 +479,44 @@ function treffer(p) {
 
 function angebotVorschau(b, erg, { fertig } = {}) {
   const lieferant = erg.lieferant || "Lieferant";
+  const dok = dokArt(erg);
   const aufschlagStd = zahl(store.getMeta("aufschlag", "20")) ?? 20;
+
+  // Abgleich mit dem Material, das schon auf der Baustelle steht (Angebot → Lieferschein → Rechnung)
+  const da = materialAufBaustelle(b);
+  const vergeben = new Set();
+  const sammel = da.find((m) => norm(m.bezeichnung) === norm(`Material laut ${lieferant}`));
+  if (sammel) vergeben.add(sammel.id);
+  const bezugVon = (p, a) => {
+    let m = p.bezug && da.find((x) => x.id === p.bezug && !vergeben.has(x.id));
+    if (!m) {
+      const namen = [p.bezeichnung, a?.name].filter(Boolean).map(norm);
+      const k = da.filter((x) => !vergeben.has(x.id) && ((a && x.artikelId === a.id) || namen.includes(norm(x.bezeichnung))));
+      m = k.find((x) => mStatus(x) !== "vorhanden") || k[0];
+    }
+    if (m) vergeben.add(m.id);
+    return m || null;
+  };
+  // Was tun mit einer Position, die schon auf der Baustelle steht?
+  //   status = dort nur den Status ändern (z.B. bestellt → geliefert), neu = zusätzlich eintragen (Nachlieferung), nein = nichts
+  const aktionVon = (m) => {
+    const offen = mStatus(m) !== "vorhanden";
+    if (erg.dokumentart === "lieferschein") return offen ? "status" : "neu";
+    if (erg.dokumentart === "rechnung") return offen ? "status" : "nein";
+    if (erg.dokumentart === "auftragsbestaetigung") return mStatus(m) === "zu_bestellen" ? "status" : "nein";
+    return "nein";
+  };
+  // Steht schon „Material laut <Lieferant>“ drin, sind die Positionen meist darin enthalten
+  const sammelOffen = sammel && mStatus(sammel) !== dok.status && mStatus(sammel) !== "vorhanden";
+  const ohneBezugAn = !sammel || (erg.dokumentart === "lieferschein" && mStatus(sammel) === "vorhanden");
+
   const pos = erg.positionen.map((p) => {
-    const ek = p.einzelpreis_netto ?? (p.gesamt_netto != null && p.menge ? p.gesamt_netto / p.menge : null);
     const a = treffer(p);
-    return { ...p, ek, artikel: a, vkHand: false };
+    const m = bezugVon(p, a);
+    // Lieferscheine haben oft keine Preise → Preise vom Eintrag auf der Baustelle
+    const ek = p.einzelpreis_netto ?? (p.gesamt_netto != null && p.menge ? p.gesamt_netto / p.menge : null) ?? (m ? zahl(m.preis) : null);
+    const aktion = m ? aktionVon(m) : null;
+    return { ...p, ek, artikel: a, m, aktion, an: m ? aktion !== "nein" : ohneBezugAn, vkHand: false };
   });
   const summeDok = erg.summe_netto;
 
@@ -470,35 +529,45 @@ function angebotVorschau(b, erg, { fertig } = {}) {
     if (a && !arbeit.some((x) => x.artikel.id === a.id)) arbeit.push({ artikel: a, menge: v.menge, grund: v.grund || "" });
   }
   const ab = arbeitBlock(b, arbeit, {
-    tipp: "Menge wie im Angebot (also mit Verschnitt) – bei Bedarf anpassen. Abhaken, was mit ins Angebot soll.",
+    tipp: `Menge wie im ${dok.name}${erg.dokumentart === "angebot" || !erg.dokumentart ? " (also mit Verschnitt)" : ""} – bei Bedarf anpassen. Abhaken, was mit ins Angebot soll.`,
     leer: "Keine passende Arbeit erkannt – bei Bedarf hier hinzufügen.",
     ohneListe: "Tipp: Lege in der Preisliste deine Arbeiten an (z.B. „Verlegen Bodenfliesen“, Art = Arbeit). Dann schlägt die App hier gleich die passende Arbeit mit derselben Menge vor.",
   });
+  const statusName = (k) => preise.MSTATUS[k] || k;
 
   dialog.innerHTML = `
     <form method="dialog" class="dlg ki-vorschau">
-      <h3>Angebot von ${esc(lieferant)}</h3>
+      <h3>${esc(dok.name)} von ${esc(lieferant)}</h3>
       <p class="leise klein">${esc([erg.angebotsnummer && "Nr. " + erg.angebotsnummer, erg.datum, summeDok != null && "Summe netto laut Dokument " + euro(summeDok)].filter(Boolean).join(" · "))}</p>
-      <p class="warnbox klein">Bitte prüfen: Die Positionen liest die KI aus dem Dokument. Einkauf = dein Nettopreis, Kunde = Preis aus deiner Preisliste oder Einkauf + Aufschlag.</p>
+      <p class="warnbox klein">Bitte prüfen: Die Positionen liest die KI aus dem Dokument. Einkauf = dein Nettopreis, Kunde = Preis aus deiner Preisliste oder Einkauf + Aufschlag.${erg.dokumentart ? ` Erkannt als <b>${esc(dok.name)}</b> – darum ist der Status „${esc(statusName(dok.status))}“ vorgewählt.` : ""}</p>
       ${erg.hinweise ? `<p class="hinweisbox klein">${esc(erg.hinweise)}</p>` : ""}
+      ${sammel ? `<div class="hinweisbox klein">Auf der Baustelle steht schon „${esc(sammel.bezeichnung)}“ (${fmt(zahl(sammel.menge) || 0)} ${esc(sammel.einheit || "")}, ${esc(statusName(mStatus(sammel)))}).
+        ${sammelOffen ? `<label class="feld check"><input type="checkbox" name="sammelStatus" checked><span>Dort den Status auf „<span data-statusname>${esc(statusName(dok.status))}</span>“ setzen</span></label>` : ""}
+        ${ohneBezugAn ? "Die Positionen unten kommen als Nachlieferung dazu." : "Die Positionen unten sind darum nicht angehakt, damit nichts doppelt verrechnet wird."}</div>` : ""}
       <div class="ki-optionen">
         <label class="feld check"><input type="radio" name="modus" value="einzeln" checked><span>Einzelne Positionen übernehmen</span></label>
         <label class="feld check"><input type="radio" name="modus" value="sammel"><span>Als eine Position „Material laut ${esc(lieferant)}“</span></label>
         <label class="feld halb"><span>Aufschlag % (ohne Preislisten-Treffer)</span><input name="aufschlag" inputmode="decimal" value="${feldZahl(aufschlagStd)}"></label>
-        <label class="feld halb"><span>Status</span><select name="status">${Object.entries(preise.MSTATUS).map(([k, l]) => `<option value="${k}" ${k === "zu_bestellen" ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="feld halb"><span>Status</span><select name="status">${Object.entries(preise.MSTATUS).map(([k, l]) => `<option value="${k}" ${k === dok.status ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label class="feld check" data-nur-einzeln><input type="checkbox" name="inListe"><span>Neue Artikel in die Preisliste aufnehmen</span></label>
       </div>
       <div class="ki-tabelle angebot">
         <div class="ki-zeile ki-kopf"><span></span><span>Material</span><span>Menge</span><span>Einh.</span><span>Einkauf €</span><span>Kunde €</span></div>
         ${pos.map((p, i) => `
           <div class="ki-zeile" data-i="${i}">
-            <input type="checkbox" name="an" checked aria-label="übernehmen">
+            <input type="checkbox" name="an" ${p.an ? "checked" : ""} aria-label="übernehmen">
             <input name="name" value="${esc(p.artikel ? p.artikel.name : p.bezeichnung)}">
             <input name="menge" inputmode="decimal" value="${feldZahl(p.menge, 3)}" placeholder="Menge" title="Menge">
             <input name="einheit" value="${esc(p.einheit || "Stk")}" placeholder="Einh." title="Einheit">
             <input name="ek" inputmode="decimal" value="${preisFeld(p.ek)}" placeholder="Einkauf" title="Einkauf € je Einheit">
             <input name="vk" inputmode="decimal" value="" placeholder="Kunde" title="Kundenpreis € je Einheit">
             <small class="ki-quelle ${p.artikel ? "gut" : ""}">${p.artikel ? "aus deiner Preisliste" : ""}${p.artikelnummer ? `${p.artikel ? " · " : ""}Nr. ${esc(p.artikelnummer)}` : ""}${p.rabatt_prozent ? ` · −${fmt(p.rabatt_prozent)} %` : ""}</small>
+            ${p.m ? `<span class="ki-bezug">Schon auf der Baustelle: ${fmt(zahl(p.m.menge) || 0)} ${esc(p.m.einheit || "")}, ${esc(statusName(mStatus(p.m)))} →
+              <select name="aktion" aria-label="Was tun?">
+                <option value="status" ${p.aktion === "status" ? "selected" : ""}>dort nur den Status ändern</option>
+                <option value="neu" ${p.aktion !== "status" ? "selected" : ""}>zusätzlich eintragen</option>
+              </select></span>` : ""}
+            <small class="ki-quelle unsicher" data-ohne-vk hidden>ohne Kundenpreis – kommt so nicht ins Angebot / in die Aufstellung</small>
           </div>`).join("")}
       </div>
       ${ab.html}
@@ -510,29 +579,39 @@ function angebotVorschau(b, erg, { fertig } = {}) {
     </form>`;
   const form = $("form", dialog);
   const zeilen = () => [...form.querySelectorAll(".ki-zeile[data-i]")];
-  // Kundenpreis vorschlagen: Preisliste, sonst Einkauf + Aufschlag (solange nicht von Hand geändert)
+  // Kundenpreis vorschlagen: Preisliste, sonst Eintrag auf der Baustelle, sonst Einkauf + Aufschlag (solange nicht von Hand geändert)
   const vkVorschlag = (z) => {
     const p = pos[z.dataset.i];
     if (p.vkHand) return;
     const ek = zahl(z.querySelector("[name=ek]").value);
-    const vk = p.artikel && zahl(p.artikel.vk) != null ? zahl(p.artikel.vk) : ek != null ? r2(ek * (1 + (zahl(form.aufschlag.value) || 0) / 100)) : null;
+    const vk = p.artikel && zahl(p.artikel.vk) != null ? zahl(p.artikel.vk)
+      : p.m && zahl(p.m.vk) != null ? zahl(p.m.vk)
+      : ek != null ? r2(ek * (1 + (zahl(form.aufschlag.value) || 0) / 100)) : null;
     z.querySelector("[name=vk]").value = preisFeld(vk);
   };
-  const lesen = (z) => ({
-    p: pos[z.dataset.i],
-    an: z.querySelector("[name=an]").checked,
-    name: z.querySelector("[name=name]").value.trim(),
-    menge: zahl(z.querySelector("[name=menge]").value) || 0,
-    einheit: z.querySelector("[name=einheit]").value.trim() || "Stk",
-    ek: zahl(z.querySelector("[name=ek]").value),
-    vk: zahl(z.querySelector("[name=vk]").value),
-  });
+  const lesen = (z) => {
+    const p = pos[z.dataset.i];
+    return {
+      p,
+      an: z.querySelector("[name=an]").checked,
+      name: z.querySelector("[name=name]").value.trim(),
+      menge: zahl(z.querySelector("[name=menge]").value) || 0,
+      einheit: z.querySelector("[name=einheit]").value.trim() || "Stk",
+      ek: zahl(z.querySelector("[name=ek]").value),
+      vk: zahl(z.querySelector("[name=vk]").value),
+      umstellen: !!p.m && z.querySelector("[name=aktion]").value === "status",
+    };
+  };
   const info = () => {
-    const r = zeilen().map(lesen).filter((x) => x.an);
+    const alle = zeilen().map(lesen);
+    zeilen().forEach((z, i) => (z.querySelector("[data-ohne-vk]").hidden = !alle[i].an || alle[i].umstellen || alle[i].vk != null));
+    const r = alle.filter((x) => x.an && !x.umstellen), um = alle.filter((x) => x.an && x.umstellen);
     const ek = r.reduce((s, x) => s + x.menge * (x.ek || 0), 0), vk = r.reduce((s, x) => s + x.menge * (x.vk || 0), 0);
     const ra = ab.gewaehlt(form);
-    $("[data-info]", form).textContent = `${r.length} Positionen · Einkauf ${euro(ek)} · Kunde ${euro(vk)}` +
-      (ra.length ? ` · dazu Arbeit ${euro(ab.summe(ra))}` : "");
+    const st = statusName(form.status.value);
+    form.querySelectorAll("[data-statusname]").forEach((el) => (el.textContent = st));
+    $("[data-info]", form).textContent = (r.length ? `${r.length} neu · Einkauf ${euro(ek)} · Kunde ${euro(vk)}` : "Nichts Neues angehakt") +
+      (um.length ? ` · ${um.length} auf „${st}“ gesetzt` : "") + (ra.length ? ` · dazu Arbeit ${euro(ab.summe(ra))}` : "");
     form.querySelector("[data-nur-einzeln]").hidden = form.modus.value !== "einzeln";
   };
   ab.verknuepfen(form, info);
@@ -543,21 +622,52 @@ function angebotVorschau(b, erg, { fertig } = {}) {
     if (e.target.name === "aufschlag") zeilen().forEach(vkVorschlag);
     info();
   });
-  form.addEventListener("change", info);
+  form.addEventListener("change", (e) => {
+    // „Was tun?“ gewählt → Zeile anhaken
+    if (e.target.name === "aktion") e.target.closest(".ki-zeile").querySelector("[name=an]").checked = true;
+    info();
+  });
   zeilen().forEach(vkVorschlag);
   $("[data-abbrechen]", form).onclick = () => dialog.close();
   let laeuft = false;
   form.onsubmit = async (e) => {
     e.preventDefault();
     if (laeuft) return;
-    const r = zeilen().map(lesen).filter((x) => x.an && x.name);
+    const alle = zeilen().map(lesen).filter((x) => x.an && x.name);
+    const r = alle.filter((x) => !x.umstellen), um = alle.filter((x) => x.umstellen);
     const ra = ab.gewaehlt(form);
+    const sammelUm = sammelOffen && form.sammelStatus?.checked;
     if (!ab.pruefen(ra)) return;
-    if (!r.length && !ra.length) return;
+    if (!alle.length && !ra.length && !sammelUm) {
+      // z.B. Rechnung über schon eingetragene Ware: nichts zu tun
+      if (!confirm(`Es ist nichts angehakt – alles steht schon auf der Baustelle?\n\nOK = Fenster schließen${fertig ? " und den Vorschlag als erledigt entfernen" : ""}.`)) return;
+      dialog.close();
+      await fertig?.();
+      neuZeichnen();
+      return;
+    }
     laeuft = true;
     const status = form.status.value;
-    const extra = { status, datum: heute(), ...(status === "bestellt" ? { bestelltAm: heute() } : {}) };
-    const notiz = [lieferant, erg.angebotsnummer && "Angebot Nr. " + erg.angebotsnummer].filter(Boolean).join(", ");
+    // Lieferschein/Rechnung: Datum der Lieferung; sonst heute
+    const tag = (["lieferschein", "rechnung"].includes(erg.dokumentart) && isoDatum(erg.datum)) || heute();
+    const extra = { status, datum: tag, ...(status === "bestellt" ? { bestelltAm: heute() } : {}) };
+    const notiz = [lieferant, `${dok.name}${erg.angebotsnummer ? " Nr. " + erg.angebotsnummer : ""}`].join(", ");
+    // Vorhandene Einträge nur umstellen (z.B. bestellt → geliefert); fehlende Preise ergänzen
+    for (const x of um) {
+      const alt = store.get(x.p.m.id);
+      if (!alt) continue;
+      await store.speichern({
+        ...alt, status,
+        ...(status === "bestellt" && alt.status !== "bestellt" ? { bestelltAm: heute() } : {}),
+        ...(zahl(alt.preis) == null && x.ek != null ? { preis: preisFeld(x.ek) } : {}),
+        ...(zahl(alt.vk) == null && x.vk != null ? { vk: preisFeld(x.vk) } : {}),
+        notiz: [alt.notiz, notiz].filter(Boolean).join(" · "),
+      });
+    }
+    if (sammelUm) {
+      const alt = store.get(sammel.id);
+      if (alt) await store.speichern({ ...alt, status, ...(status === "bestellt" && alt.status !== "bestellt" ? { bestelltAm: heute() } : {}), notiz: [alt.notiz, notiz].filter(Boolean).join(" · ") });
+    }
     if (r.length && form.modus.value === "sammel") {
       const ek = r2(r.reduce((s, x) => s + x.menge * (x.ek || 0), 0)), vk = r2(r.reduce((s, x) => s + x.menge * (x.vk || 0), 0));
       await store.speichern({
@@ -566,7 +676,7 @@ function angebotVorschau(b, erg, { fertig } = {}) {
       });
     } else {
       for (const x of r) {
-        let artikelId = x.p.artikel?.id || "";
+        let artikelId = x.p.artikel?.id || x.p.m?.artikelId || "";
         if (!artikelId && form.inListe.checked) {
           const a = await store.speichern({ typ: "artikel", name: x.name, einheit: x.einheit, ek: preisFeld(x.ek), vk: preisFeld(x.vk), artnr: x.p.artikelnummer || "", kategorie: lieferant, art: "material" });
           artikelId = a.id;
@@ -596,7 +706,7 @@ export function vorschlagPruefen(b, v) {
     if (!v.daten?.raeume?.length) return alert("In diesem Plan wurden keine Räume erkannt.");
     planVorschau(b, v.daten, { fertig });
   } else {
-    if (!v.daten?.positionen?.length) return alert("In diesem Angebot wurden keine Positionen erkannt.");
+    if (!v.daten?.positionen?.length) return alert("In diesem Dokument wurden keine Positionen erkannt.");
     angebotVorschau(b, v.daten, { fertig });
   }
 }

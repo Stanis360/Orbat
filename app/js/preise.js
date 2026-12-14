@@ -83,9 +83,9 @@ export function tabMaterial(b, ziel) {
       ${ohneVk ? `<div class="leise klein">${ohneVk} Position(en) ohne Kundenpreis zählen nicht zur Summe</div>` : ""}
     </div>
     <div class="aktionen">
-      <button class="btn primaer breit" id="auswahl">📋 Aus Preisliste wählen</button>
+      <button class="btn primaer" id="auswahl">📋 Aus Preisliste</button>
       <button class="btn" id="frei">＋ Freie Eingabe</button>
-      <button class="btn" id="ki-angebot" title="PDF oder Foto eines Lieferanten-Angebots einlesen (KI)">📄 Angebot einlesen</button>
+      <button class="btn breit" id="ki-angebot" title="Foto oder PDF von Lieferschein, Rechnung oder Angebot des Lieferanten einlesen (KI)">📄 Lieferschein / Angebot einlesen</button>
     </div>
     <div class="filter">
       ${[["alle", "Alle", alle.length], ...Object.entries(MSTATUS).map(([k, l]) => [k, l, anzahl(k)])]

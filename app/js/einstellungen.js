@@ -60,7 +60,7 @@ const BEREICHE = {
       <form class="karte form" id="mail-form">
         <p class="klein" id="mail-status">Status wird geprüft …</p>
         ${hilfe(`Der Server schaut alle 5 Minuten in dein Gmail-Postfach (nur lesen – nichts wird markiert, verschoben oder gelöscht).
-          Mails mit Plänen oder Angeboten als Anhang ordnet der KI-Assistent ein: daraus wird eine Baustelle mit den Anhängen und
+          Mails mit Plänen, Angeboten oder Lieferscheinen als Anhang ordnet der KI-Assistent ein: daraus wird eine Baustelle mit den Anhängen und
           Vorschlägen zum Prüfen. Mit denselben Zugangsdaten verschickt die App Angebote an Kunden und Bestellungen an Lieferanten –
           dafür reicht es, Adresse und App-Passwort zu speichern. Das <b>App-Passwort</b> erstellst du im Google-Konto unter
           Sicherheit → App-Passwörter (nicht das normale Passwort).`)}
@@ -118,10 +118,10 @@ const BEREICHE = {
     html: () => `
       <form class="karte form" id="ki-form">
         <p class="klein" id="ki-status">Status wird geprüft …</p>
-        <p class="leise klein">Für Plan auslesen, Lieferanten-Angebote einlesen, E-Mail-Eingang und Diktieren.</p>
+        <p class="leise klein">Für Plan auslesen, Lieferscheine und Angebote einlesen, E-Mail-Eingang und Diktieren.</p>
         ${hilfe(`Der KI-Assistent nutzt Claude von Anthropic und läuft über deinen Server zu Hause. Dafür brauchst du einen eigenen
           <b>API-Schlüssel</b>: auf <b>console.anthropic.com</b> registrieren, Guthaben aufladen, unter „API Keys“ einen Schlüssel erstellen und hier einfügen.
-          Kosten je Auswertung meist wenige Cent. Pläne und Angebote werden dafür an Anthropic geschickt.`)}
+          Kosten je Auswertung meist wenige Cent. Pläne und Belege werden dafür an Anthropic geschickt.`)}
         <label class="feld"><span>API-Schlüssel (sk-ant-…)</span><input name="apiKey" type="password" autocomplete="off" placeholder="wird nur auf dem PC gespeichert"></label>
         <div class="knopfreihe"><button class="btn primaer" type="submit">Schlüssel speichern</button></div>
       </form>`,

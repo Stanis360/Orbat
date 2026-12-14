@@ -168,7 +168,7 @@ function tabInfo(b, ziel) {
       <b>📥 Aus E-Mail – zu prüfen</b>
       <p class="leise klein">Die KI hat diese Anhänge schon ausgewertet. Antippen, prüfen, ändern und übernehmen.</p>
       ${vorschlaege.map((v) => `<div class="zeile vorschlag">
-        <span>${ART[v.art] || v.art}: ${esc(v.dateiName || "")}<small class="leise"> · ${v.art === "plan" ? (v.daten?.raeume?.length || 0) + " Räume" : (v.daten?.positionen?.length || 0) + " Positionen"}</small></span>
+        <span>${v.art === "angebot" ? "📄 " + (ki.DOKART[v.daten?.dokumentart] || ki.DOKART.angebot).name : ART[v.art] || v.art}: ${esc(v.dateiName || "")}<small class="leise"> · ${v.art === "plan" ? (v.daten?.raeume?.length || 0) + " Räume" : (v.daten?.positionen?.length || 0) + " Positionen"}</small></span>
         <span class="knoepfe"><button class="btn primaer klein-btn" data-pruefen="${v.id}">Prüfen</button><button class="btn klein-btn" data-verwerfen="${v.id}" aria-label="Verwerfen">✕</button></span>
       </div>`).join("")}
     </div>` : ""}

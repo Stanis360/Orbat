@@ -19,7 +19,7 @@ In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung ·
   - **Stundensätze** (z.B. Facharbeiter 55 €/h, Helfer 38,50 €/h), einer davon als Standard
 - **Stunden**: Datum, wer, von–bis, Pause, Tätigkeit und **Stundensatz zum Auswählen**. Aus von–bis und Pause werden die Stunden berechnet, der Betrag erscheint sofort.
 - **Material** auf der Baustelle:
-  - **„Aus Preisliste wählen“**: mehrere Materialien auf einmal mit ＋/− oder Menge antippen und übernehmen
+  - **„📋 Aus Preisliste“**: mehrere Materialien auf einmal mit ＋/− oder Menge antippen und übernehmen
   - **„Freie Eingabe“**: Kennt die App das Material schon, füllt sie Einheit und Preise selbst aus. Neues Material landet auf Wunsch gleich in der Preisliste.
   - **Bestellstatus**: 🔴 Zu bestellen → 🟠 Bestellt → 🟢 Vorhanden. Den Status antippen schaltet weiter.
   - Summe für den Kunden, Einkauf und Aufschlag
@@ -63,15 +63,18 @@ In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung ·
       **Abdichtung** = Boden + (Umfang − Türen) × Hochzug (0,15 m) + Duschwände bis 2,00 m.
     - Unter jeder Zeile steht, wie die Zahl zustande kommt. Alles rechnet sofort neu, wenn du etwas änderst; eine Menge, die du von Hand eingibst, bleibt stehen. Die Höhen merkt sich die App.
     - Das gilt auch für Pläne, die per E-Mail kommen.
-  - **📄 Lieferanten-Angebot einlesen** (Reiter Material): das PDF oder Foto eines Angebots, z.B. von Innerhofer, hochladen. Die Positionen kommen mit Menge, Einheit und deinem Nettopreis. Gefundene Artikel aus deiner Preisliste bekommen deinen Kundenpreis, alle anderen Einkauf + Aufschlag. Übernehmen lassen sie sich **einzeln** oder als **eine Position „Material laut …“**.
+  - **📄 Lieferschein / Angebot** (Reiter Material): Foto oder PDF eines Lieferanten-Belegs hochladen, z.B. von Innerhofer: **Angebot, Auftragsbestätigung, Lieferschein oder Rechnung**. Die Positionen kommen mit Menge, Einheit und deinem Nettopreis. Gefundene Artikel aus deiner Preisliste bekommen deinen Kundenpreis, alle anderen Einkauf + Aufschlag. Übernehmen lassen sie sich **einzeln** oder als **eine Position „Material laut …“**. Was übernommen ist, steht sofort in Angebot, Rechnung und Aufstellung.
+    - Die App erkennt die **Art des Belegs** und wählt den Status vor: Angebot → „Zu bestellen“, Auftragsbestätigung → „Bestellt“, Lieferschein und Rechnung → „Vorhanden“ (mit dem Lieferdatum).
+    - **Nichts doppelt:** Steht ein Artikel schon auf der Baustelle (z.B. aus dem Angebot), wird bei einem Lieferschein dort nur der Status auf „Vorhanden“ gesetzt. Ist er schon geliefert, kommt die neue Menge als **Nachlieferung** dazu; bei einer Rechnung über schon gelieferte Ware wird nichts doppelt eingetragen. Pro Zeile kannst du umstellen: „dort nur den Status ändern“ oder „zusätzlich eintragen“.
+    - Lieferscheine ohne Preise bekommen den Preis aus deiner Preisliste bzw. vom Eintrag auf der Baustelle. Fehlt der Kundenpreis ganz, steht ein Hinweis dabei, denn ohne Kundenpreis kommt die Position nicht aufs Dokument.
     Darunter schlägt die App die **passende Arbeit aus deiner Preisliste** vor, mit derselben Menge (z.B. 42 m² Bodenfliesen → 42 m² „Verlegen Bodenfliesen“). Abhaken, Menge bei Bedarf ändern (z.B. ohne Verschnitt), fertig – Material und Arbeit stehen dann zusammen im Angebot. Dafür müssen deine Arbeiten in der Preisliste als **Art = Arbeit** angelegt sein. Arbeit, die auf der Baustelle schon eingetragen ist, ist nicht vorab angehakt. Das gilt auch für Angebote, die per E-Mail kommen.
   - Vor der Übernahme siehst du immer eine **Vorschau zum Prüfen und Ändern**.
 - **E-Mail-Eingang (Gmail)** (optional, braucht den KI-Assistenten): Der Server schaut alle 5 Minuten ins Postfach. Er liest nur und markiert, verschiebt oder löscht nichts.
-  - Mails mit **Plänen oder Angeboten als Anhang** ordnet die KI ein. Daraus wird eine **Baustelle** (Status „Geplant“) mit Kunde, Adresse, Telefon, E-Mail und einer Kurzfassung der Mail.
+  - Mails mit **Plänen, Angeboten, Lieferscheinen oder Lieferanten-Rechnungen als Anhang** ordnet die KI ein. Daraus wird eine **Baustelle** (Status „Geplant“) mit Kunde, Adresse, Telefon, E-Mail und einer Kurzfassung der Mail.
   - Kommt eine weitere Mail vom selben Kunden, landet sie bei dessen Baustelle.
   - Die **Anhänge** lassen sich in der Baustelle öffnen.
-  - Pläne und Angebote sind schon ausgewertet und warten unter **„📥 Aus E-Mail – zu prüfen“**. Prüfen öffnet die Vorschau, dort änderst du alles und übernimmst es.
-  - Werbung, Newsletter, Rechnungen und Mails ohne Anhang werden ignoriert.
+  - Pläne und Belege sind schon ausgewertet und warten unter **„📥 Aus E-Mail – zu prüfen“**. Prüfen öffnet die Vorschau, dort änderst du alles und übernimmst es.
+  - Werbung, Newsletter, Mahnungen, Rechnungen und Lieferscheine ohne Bezug zu einem Kunden (Kommission) und Mails ohne Anhang werden ignoriert.
   - **Mails von Lieferanten** (vorbelegt: Innerhofer, Bauexpert; die Liste lässt sich in den Einstellungen ändern): Kunde ist der **Endkunde aus dem Dokument** (Kommission, Bauvorhaben, Objekt, Lieferadresse …), nie der Lieferant und nie die eigene Firma. Ist kein Endkunde erkennbar, entsteht eine Baustelle „Angebot … vom …“ mit dem Hinweis, den Kunden einzutragen.
 - **📌 Was ist offen?** (Startseite, die Zahl zeigt, was gerade etwas von dir braucht):
   - **Angebote ohne Antwort**: jedes gedruckte, abgelegte oder gesendete Angebot mit Betrag und Datum. Nach **10 Tagen** ohne Antwort wird es markiert. **📧 Nachfassen** schickt eine freundliche Nachfrage mit dem Angebot als PDF. Mit **✓ Angenommen** oder **✕ Abgelehnt** ist es erledigt, und sobald eine Rechnung zur Baustelle existiert, gilt das Angebot ohnehin als angenommen.
@@ -268,7 +271,7 @@ app/js/grundriss.js  Grundriss-Editor (SVG)
 app/js/fotos.js      Fotos verkleinern, Vollbild-Ansicht
 app/js/preise.js     Preisliste, Stundensätze, Material + Bestellstatus, Bestellliste
 app/js/dokument.js   Angebot / Rechnung, Firmendaten
-app/js/ki.js         KI-Assistent: Plan auslesen, Lieferanten-Angebot einlesen (Vorschau + Übernahme)
+app/js/ki.js         KI-Assistent: Plan auslesen, Lieferschein/Angebot/Rechnung einlesen (Vorschau + Übernahme)
 cloud.js             Tägliche Sicherung in einen Cloud-Ordner (z.B. Google Drive für Desktop)
 pdf.js               Angebot/Rechnung/Aufstellung als PDF ablegen (Edge/Chrome ohne Fenster)
 ordner.js            Kundenordner auf dem PC (Fotos, Dokumente, Infos.txt; neue Dateien vom PC → Anhänge)

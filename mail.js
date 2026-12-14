@@ -296,9 +296,13 @@ async function verarbeiten(source, k) {
     try {
       const daten = art === "plan"
         ? await ki.planAuslesen({ datei: a.content.toString("base64"), mime: a.mime })
-        : await ki.angebotAuslesen({ datei: a.content.toString("base64"), mime: a.mime, arbeiten: ki.arbeitenAusPreisliste(api.alle()) });
+        : await ki.angebotAuslesen({
+          datei: a.content.toString("base64"), mime: a.mime,
+          arbeiten: ki.arbeitenAusPreisliste(api.alle()), vorhanden: ki.materialAufBaustelle(api.alle(), b.id),
+        });
       api.neuerDatensatz({ typ: "vorschlag", baustelleId: b.id, art, dateiId: id, dateiName: a.filename || "", daten });
-      ergebnisse.push(`${a.filename}: ${art === "plan" ? "Plan" : "Angebot"} ausgelesen`);
+      const dokName = { auftragsbestaetigung: "Auftragsbestätigung", lieferschein: "Lieferschein", rechnung: "Rechnung" }[daten.dokumentart] || "Angebot";
+      ergebnisse.push(`${a.filename}: ${art === "plan" ? "Plan" : dokName} ausgelesen`);
     } catch (e) {
       ergebnisse.push(`${a.filename}: ${e.message}`);
     }
