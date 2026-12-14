@@ -137,6 +137,7 @@ function planVorschau(b, erg, { fertig } = {}) {
             <small class="ki-quelle ${(quelle[r.quelle] || quelle.geschaetzt)[1]}">${(quelle[r.quelle] || quelle.geschaetzt)[0]}${r.hinweis ? " – " + esc(r.hinweis) : ""}</small>
           </div>`).join("")}
       </div>
+      ${arbeitTeil}
       <p class="dlg-info" data-info></p>
       <div class="dlg-knoepfe"><span class="platz"></span>
         <button type="button" class="btn" data-abbrechen>Abbrechen</button>
@@ -189,11 +190,14 @@ export async function angebotEinlesen(b) {
   if (!(await bereitOderErklaeren())) return;
   const datei = await dateiWaehlen("application/pdf,image/*");
   if (!datei) return;
-  const erg = await auswerten("/api/ki/angebot", datei);
+  // Die Arbeiten aus der Preisliste mitschicken, damit die KI die passende Arbeit vorschlagen kann
+  const erg = await auswerten("/api/ki/angebot", datei, { arbeiten: preisArbeiten().map((a) => ({ name: a.name, einheit: a.einheit || "", kategorie: a.kategorie || "" })) });
   if (!erg) return;
   if (!erg.positionen?.length) { alert("Im Dokument wurden keine Positionen erkannt." + (erg.hinweise ? "\n\n" + erg.hinweise : "")); return; }
   angebotVorschau(b, erg);
 }
+
+const preisArbeiten = () => preise.artikel().filter((a) => preise.artikelArt(a) === "arbeit");
 
 function treffer(p) {
   const alle = store.liste("artikel");
@@ -211,6 +215,46 @@ function angebotVorschau(b, erg, { fertig } = {}) {
     return { ...p, ek, artikel: a, vkHand: false };
   });
   const summeDok = erg.summe_netto;
+
+  // Passende Arbeit (von der KI aus deiner Preisliste ausgesucht). Was schon auf der Baustelle steht, nicht vorab anhaken.
+  const arbeitListe = preisArbeiten();
+  const nachName = (n) => arbeitListe.find((a) => a.name.trim().toLowerCase() === String(n || "").trim().toLowerCase());
+  const schon = new Map();
+  for (const m of store.von("material", b.id)) if (m.artikelId) schon.set(m.artikelId, (schon.get(m.artikelId) || 0) + (zahl(m.menge) || 0));
+  const arbeit = [];
+  for (const v of erg.arbeiten || []) {
+    const a = nachName(v.name);
+    if (a && !arbeit.some((x) => x.artikel.id === a.id)) arbeit.push({ artikel: a, menge: v.menge, grund: v.grund || "" });
+  }
+  const arbeitOptionen = (id) => `<option value="">– Arbeit wählen –</option>` +
+    arbeitListe.map((a) => `<option value="${a.id}" ${a.id === id ? "selected" : ""}>${esc(a.name)}${a.einheit ? ` (${esc(a.einheit)})` : ""}</option>`).join("");
+  const arbeitZeile = (x = {}) => {
+    const a = x.artikel, da = a ? schon.get(a.id) : null;
+    const notiz = [x.grund, a && !(x.menge > 0) && "Menge bitte eintragen",
+      da != null && `schon eingetragen: ${fmt(da)} ${a.einheit || ""}`.trim()].filter(Boolean).join(" · ");
+    return `
+          <div class="ki-zeile" data-arbeit>
+            <input type="checkbox" name="aan" ${da == null && (x.menge > 0 || !a) ? "checked" : ""} aria-label="übernehmen">
+            <select name="aid" aria-label="Arbeit">${arbeitOptionen(a?.id)}</select>
+            <input name="amenge" inputmode="decimal" value="${feldZahl(x.menge, 3)}" placeholder="Menge" title="Menge">
+            <span class="ki-einheit" data-einheit>${esc(a?.einheit || "")}</span>
+            <input name="avk" inputmode="decimal" value="${preisFeld(zahl(a?.vk))}" placeholder="Kunde" title="Kundenpreis € je Einheit">
+            ${notiz ? `<small class="ki-quelle ${da != null || (a && !(x.menge > 0)) ? "unsicher" : ""}">${esc(notiz)}</small>` : ""}
+          </div>`;
+  };
+  const arbeitTeil = arbeitListe.length ? `
+      <div class="ki-arbeit">
+        <h4>🛠 Arbeit dazu <small class="leise">aus deiner Preisliste</small></h4>
+        <p class="leise klein" ${arbeit.length ? "" : "hidden"} data-arbeit-tipp>Menge wie im Angebot (also mit Verschnitt) – bei Bedarf anpassen. Abhaken, was mit ins Angebot soll.</p>
+        <p class="leise klein" data-arbeit-leer ${arbeit.length ? "hidden" : ""}>Keine passende Arbeit erkannt – bei Bedarf hier hinzufügen.</p>
+        <div class="ki-tabelle arbeit" ${arbeit.length ? "" : "hidden"}>
+          <div class="ki-zeile ki-kopf"><span></span><span>Arbeit</span><span>Menge</span><span>Einh.</span><span>Kunde €</span></div>
+          ${arbeit.map(arbeitZeile).join("")}
+        </div>
+        <button type="button" class="btn klein" data-arbeit-neu>＋ Arbeit hinzufügen</button>
+      </div>` : `
+      <p class="leise klein ki-arbeit">Tipp: Lege in der Preisliste deine Arbeiten an (z.B. „Verlegen Bodenfliesen“, Art = Arbeit). Dann schlägt die App hier gleich die passende Arbeit mit derselben Menge vor.</p>`;
+
   dialog.innerHTML = `
     <form method="dialog" class="dlg ki-vorschau">
       <h3>Angebot von ${esc(lieferant)}</h3>
@@ -237,6 +281,7 @@ function angebotVorschau(b, erg, { fertig } = {}) {
             <small class="ki-quelle ${p.artikel ? "gut" : ""}">${p.artikel ? "aus deiner Preisliste" : ""}${p.artikelnummer ? `${p.artikel ? " · " : ""}Nr. ${esc(p.artikelnummer)}` : ""}${p.rabatt_prozent ? ` · −${fmt(p.rabatt_prozent)} %` : ""}</small>
           </div>`).join("")}
       </div>
+      ${arbeitTeil}
       <p class="dlg-info" data-info></p>
       <div class="dlg-knoepfe"><span class="platz"></span>
         <button type="button" class="btn" data-abbrechen>Abbrechen</button>
@@ -262,10 +307,21 @@ function angebotVorschau(b, erg, { fertig } = {}) {
     ek: zahl(z.querySelector("[name=ek]").value),
     vk: zahl(z.querySelector("[name=vk]").value),
   });
+  const arbeitZeilen = () => [...form.querySelectorAll(".ki-zeile[data-arbeit]")];
+  const arbeitLesen = (z) => ({
+    z,
+    an: z.querySelector("[name=aan]").checked,
+    artikel: store.get(z.querySelector("[name=aid]").value) || null,
+    menge: zahl(z.querySelector("[name=amenge]").value),
+    vk: zahl(z.querySelector("[name=avk]").value),
+  });
   const info = () => {
     const r = zeilen().map(lesen).filter((x) => x.an);
     const ek = r.reduce((s, x) => s + x.menge * (x.ek || 0), 0), vk = r.reduce((s, x) => s + x.menge * (x.vk || 0), 0);
-    $("[data-info]", form).textContent = `${r.length} Positionen · Einkauf ${euro(ek)} · Kunde ${euro(vk)}`;
+    const ra = arbeitZeilen().map(arbeitLesen).filter((x) => x.an && x.artikel);
+    const av = ra.reduce((s, x) => s + (x.menge || 0) * (x.vk || 0), 0);
+    $("[data-info]", form).textContent = `${r.length} Positionen · Einkauf ${euro(ek)} · Kunde ${euro(vk)}` +
+      (ra.length ? ` · dazu Arbeit ${euro(av)}` : "");
     form.querySelector("[data-nur-einzeln]").hidden = form.modus.value !== "einzeln";
   };
   form.addEventListener("input", (e) => {
@@ -275,17 +331,45 @@ function angebotVorschau(b, erg, { fertig } = {}) {
     if (e.target.name === "aufschlag") zeilen().forEach(vkVorschlag);
     info();
   });
-  form.addEventListener("change", info);
+  form.addEventListener("change", (e) => {
+    // Andere Arbeit gewählt → Einheit und Kundenpreis aus der Preisliste
+    if (e.target.name === "aid") {
+      const z = e.target.closest(".ki-zeile"), a = store.get(e.target.value);
+      $("[data-einheit]", z).textContent = a?.einheit || "";
+      z.querySelector("[name=avk]").value = preisFeld(zahl(a?.vk));
+      if (a) z.querySelector("[name=aan]").checked = true;
+    }
+    info();
+  });
+  const neuKnopf = form.querySelector("[data-arbeit-neu]");
+  if (neuKnopf) neuKnopf.onclick = () => {
+    const tab = form.querySelector(".ki-tabelle.arbeit");
+    tab.hidden = false;
+    form.querySelector("[data-arbeit-leer]").hidden = true;
+    form.querySelector("[data-arbeit-tipp]").hidden = false;
+    tab.insertAdjacentHTML("beforeend", arbeitZeile());
+    tab.lastElementChild.querySelector("[name=aid]").focus();
+  };
   zeilen().forEach(vkVorschlag);
   $("[data-abbrechen]", form).onclick = () => dialog.close();
+  let laeuft = false;
   form.onsubmit = async (e) => {
     e.preventDefault();
+    if (laeuft) return;
     const r = zeilen().map(lesen).filter((x) => x.an && x.name);
-    if (!r.length) return;
+    const ra = arbeitZeilen().map(arbeitLesen).filter((x) => x.an && x.artikel);
+    const ohneMenge = ra.find((x) => !(x.menge > 0));
+    if (ohneMenge) {
+      alert(`Bei „${ohneMenge.artikel.name}“ fehlt die Menge. Bitte eintragen oder den Haken wegnehmen.`);
+      ohneMenge.z.querySelector("[name=amenge]").focus();
+      return;
+    }
+    if (!r.length && !ra.length) return;
+    laeuft = true;
     const status = form.status.value;
     const extra = { status, datum: heute(), ...(status === "bestellt" ? { bestelltAm: heute() } : {}) };
     const notiz = [lieferant, erg.angebotsnummer && "Angebot Nr. " + erg.angebotsnummer].filter(Boolean).join(", ");
-    if (form.modus.value === "sammel") {
+    if (r.length && form.modus.value === "sammel") {
       const ek = r2(r.reduce((s, x) => s + x.menge * (x.ek || 0), 0)), vk = r2(r.reduce((s, x) => s + x.menge * (x.vk || 0), 0));
       await store.speichern({
         typ: "material", baustelleId: b.id, art: "material", bezeichnung: `Material laut ${lieferant}`, menge: "1", einheit: "pauschal",
@@ -303,6 +387,14 @@ function angebotVorschau(b, erg, { fertig } = {}) {
           preis: preisFeld(x.ek), vk: preisFeld(x.vk), notiz, ...extra,
         });
       }
+    }
+    // Arbeit muss nicht bestellt werden → gleich „vorhanden“
+    for (const x of ra) {
+      await store.speichern({
+        typ: "material", baustelleId: b.id, art: "arbeit", artikelId: x.artikel.id, bezeichnung: x.artikel.name,
+        menge: feldZahl(x.menge, 3), einheit: x.artikel.einheit || "Stk", preis: x.artikel.ek || "", vk: preisFeld(x.vk),
+        status: "vorhanden", datum: heute(), notiz: "passend zu " + notiz,
+      });
     }
     dialog.close();
     await fertig?.();

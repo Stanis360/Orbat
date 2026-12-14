@@ -375,7 +375,7 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`\n  Daten liegen in:      ${DATEN_ORDNER}`);
   console.log(PASSWORT ? "  Passwortschutz:       an" : "  Passwortschutz:       aus (optional: PASSWORT=... setzen)");
   const k = ki.status();
-  console.log(`  KI-Assistent:         ${!k.paket ? "Paket fehlt (npm install)" : k.schluessel ? "bereit" : "kein API-Schlüssel (in der App unter ⚙ eintragen)"}`);
+  console.log(`  KI-Assistent:         ${!k.paket ? "Paket fehlt (npm install)" : k.schluessel ? "bereit" : "kein API-Schlüssel (in der App unter Mehr → KI-Assistent eintragen)"}`);
   const m = mail.status();
   const cs = cloud.status();
   console.log(`  Cloud-Sicherung:      ${cs.aktiv ? cs.ordner : "aus"}`);

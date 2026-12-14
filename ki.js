@@ -98,8 +98,22 @@ const ANGEBOT_SCHEMA = {
     },
     summe_netto: zahlOderNull,
     hinweise: textOderNull,
+    // Passende Arbeit aus der eigenen Preisliste (z.B. Bodenfliesen → Verlegen Bodenfliesen)
+    arbeiten: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          menge: zahlOderNull,
+          grund: textOderNull,
+        },
+        required: ["name", "menge", "grund"],
+        additionalProperties: false,
+      },
+    },
   },
-  required: ["lieferant", "angebotsnummer", "datum", "positionen", "summe_netto", "hinweise"],
+  required: ["lieferant", "angebotsnummer", "datum", "positionen", "summe_netto", "hinweise", "arbeiten"],
   additionalProperties: false,
 };
 
@@ -123,6 +137,17 @@ Gib jede Warenposition einzeln zurück:
 - Transport, Fracht, Palettenpfand und ähnliche Kosten als eigene Position aufnehmen. Zwischensummen, MwSt.-Zeilen und Überträge NICHT als Position.
 - lieferant, angebotsnummer, datum (TT.MM.JJJJ) und summe_netto (Gesamtsumme ohne MwSt.) aus dem Kopf bzw. Fuß des Dokuments.
 - Erfinde nichts; was fehlt, ist null. Auffälligkeiten (z.B. unleserlich, Preise inkl. MwSt.) kurz in "hinweise".
+Arbeit dazu ("arbeiten"): Wenn eine Liste "Arbeiten aus der Preisliste" mitgegeben ist, schlage die Arbeiten vor, die der Fliesenleger für dieses Material ausführt
+(z.B. Bodenfliesen → Verlegen Bodenfliesen, Sockelleisten → Sockel verlegen, Stufen → Stufen und Setzstufen, Dichtschlämme → Abdichtung).
+- name: GENAU ein Name aus dieser Liste (wörtlich übernehmen). Gibt es keine passende Arbeit, weglassen – nichts erfinden.
+- Sind die Verlegearbeiten nach Fliesenformat unterteilt (z.B. "Fliesen 30 × 60 cm", "Fliesen 60 × 60 cm"), nimm die zum Format der Fliese passende (60x60 → 60 × 60 cm, 30x60 oder 60x30 → 30 × 60 cm).
+  Passt das Format nicht genau (z.B. 45x45, 20x120), nimm die nächstliegende und schreibe in "grund" dazu: "Format …, bitte prüfen".
+- menge: dieselbe Menge wie das Material im Dokument, zusammengezählt, wenn mehrere Positionen zur selben Arbeit gehören, in der Einheit der Arbeit
+  (z.B. 42,5 m² Fliesen → 42,5 m² Verlegen). Stk mit Länge im Namen darfst du in lfm umrechnen (30 Stk à 60 cm = 18 lfm).
+  Ergibt sich die Menge nicht sicher aus dem Dokument (z.B. Abdichtung in Eimern, Silikon in Kartuschen, Arbeit in Std.), menge = null.
+- grund: ganz kurz, zu welchen Positionen (z.B. "Pos. 1+2 Feinsteinzeug 60x60").
+- Kleber, Fugenmasse, Werkzeug, Transport und Fracht: keine eigene Arbeit.
+- Jede Arbeit höchstens einmal. Ohne mitgegebene Liste: arbeiten = [].
 Antworte auf Deutsch, Zahlen als Dezimalzahlen (Punkt).`;
 
 const MAIL_SCHEMA = {
@@ -226,7 +251,7 @@ function inhaltsBlock(datei, mime) {
 async function auswerten({ datei, mime, anweisung, schema, frage, effort, inhalt }) {
   if (!Anthropic) throw new KiFehler("Das KI-Paket ist noch nicht installiert. Den Server einmal mit start-windows.bat neu starten (mit Internet).", 503);
   const apiKey = schluessel();
-  if (!apiKey) throw new KiFehler("Es ist noch kein API-Schlüssel hinterlegt (⚙ Einstellungen → KI-Assistent).", 503);
+  if (!apiKey) throw new KiFehler("Es ist noch kein API-Schlüssel hinterlegt (Mehr → KI-Assistent).", 503);
   if (!inhalt) {
     if (!datei || typeof datei !== "string") throw new KiFehler("Keine Datei erhalten.");
     if (datei.length > 30 * 1024 * 1024) throw new KiFehler("Die Datei ist zu groß (max. ca. 20 MB).");
@@ -277,11 +302,26 @@ function planAuslesen({ datei, mime, hinweis }) {
   });
 }
 
-function angebotAuslesen({ datei, mime }) {
+// arbeiten: [{ name, einheit, kategorie }] – die Arbeiten aus der Preisliste, damit die KI passende vorschlagen kann
+function angebotAuslesen({ datei, mime, arbeiten }) {
+  const liste = (Array.isArray(arbeiten) ? arbeiten : [])
+    .filter((a) => a && typeof a.name === "string" && a.name.trim())
+    .slice(0, 300)
+    .map((a) => [a.name.trim(), a.einheit, a.kategorie].map((x) => String(x || "").slice(0, 200)).join(" | "));
   return auswerten({
     datei, mime, schema: ANGEBOT_SCHEMA, anweisung: ANGEBOT_ANWEISUNG, effort: "medium",
-    frage: "Lies alle Positionen aus diesem Dokument aus.",
+    frage: "Lies alle Positionen aus diesem Dokument aus." +
+      (liste.length ? `\n\nArbeiten aus der Preisliste (Name | Einheit | Kategorie):\n${liste.join("\n")}` : "\n\nKeine Arbeiten-Liste mitgegeben: arbeiten = []."),
   });
+}
+
+// Arbeiten aus den gespeicherten Datensätzen (für den E-Mail-Eingang auf dem Server)
+const ARBEIT_WOERTER = /arbeit|leistung|lohn|montage|verlegen|regie/i;
+function arbeitenAusPreisliste(datensaetze) {
+  return datensaetze
+    .filter((r) => r.typ === "artikel" && !r.deleted && r.name)
+    .filter((r) => (r.art === "arbeit" || r.art === "material" ? r.art === "arbeit" : ARBEIT_WOERTER.test(r.kategorie || "")))
+    .map((r) => ({ name: r.name, einheit: r.einheit || "", kategorie: r.kategorie || "" }));
 }
 
 // E-Mail einordnen: Anfrage? Kunde? Welche Anhänge sind Pläne/Angebote?
@@ -316,4 +356,4 @@ function diktatAuswerten({ text, heute, baustelleId, baustellen = [], artikel = 
   });
 }
 
-module.exports = { init, status, schluesselSpeichern, planAuslesen, angebotAuslesen, mailEinordnen, diktatAuswerten, KiFehler };
+module.exports = { init, status, schluesselSpeichern, planAuslesen, angebotAuslesen, arbeitenAusPreisliste, mailEinordnen, diktatAuswerten, KiFehler };

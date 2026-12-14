@@ -294,7 +294,9 @@ async function verarbeiten(source, k) {
     if (!kiNr) { ergebnisse.push(`${a.filename}: zu groß für die Auswertung`); continue; }
     if (art !== "plan" && art !== "angebot") continue;
     try {
-      const daten = await (art === "plan" ? ki.planAuslesen : ki.angebotAuslesen)({ datei: a.content.toString("base64"), mime: a.mime });
+      const daten = art === "plan"
+        ? await ki.planAuslesen({ datei: a.content.toString("base64"), mime: a.mime })
+        : await ki.angebotAuslesen({ datei: a.content.toString("base64"), mime: a.mime, arbeiten: ki.arbeitenAusPreisliste(api.alle()) });
       api.neuerDatensatz({ typ: "vorschlag", baustelleId: b.id, art, dateiId: id, dateiName: a.filename || "", daten });
       ergebnisse.push(`${a.filename}: ${art === "plan" ? "Plan" : "Angebot"} ausgelesen`);
     } catch (e) {
@@ -319,7 +321,7 @@ try { nodemailer = require("nodemailer"); } catch { /* Paket fehlt */ }
 async function senden({ an, cc, betreff, text, dateiIds = [] }) {
   const k = konfig();
   if (!nodemailer) throw new Error("Auf dem PC fehlt das Paket zum Senden. Server einmal mit start-windows.bat neu starten (mit Internet).");
-  if (!k.email || !k.passwort) throw new Error("Zum Senden bitte unter ⚙ Einstellungen → E-Mail die Gmail-Adresse und das App-Passwort eintragen.");
+  if (!k.email || !k.passwort) throw new Error("Zum Senden bitte unter Mehr → E-Mail (Gmail) die Gmail-Adresse und das App-Passwort eintragen.");
   const adressen = String(an || "").split(/[;,\s]+/).filter(Boolean);
   if (!adressen.length || adressen.some((a) => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a))) throw new Error("Bitte eine gültige E-Mail-Adresse beim Empfänger eintragen.");
   const anhaenge = [];
