@@ -290,6 +290,7 @@ async function verarbeiten(source, k) {
     api.neuerDatensatz({
       id, typ: "datei", baustelleId: b.id, name: a.filename || `Anhang ${i + 1}.${endung}`, mime: a.mime, endung,
       groesse: a.size, art, quelle: "E-Mail", betreff, datum: datum.toLocaleDateString("sv-SE"),
+      hash: crypto.createHash("sha1").update(a.content).digest("hex"), // damit dasselbe Dokument nicht doppelt abgelegt wird
     });
     if (!kiNr) { ergebnisse.push(`${a.filename}: zu groß für die Auswertung`); continue; }
     if (art !== "plan" && art !== "angebot") continue;
@@ -298,9 +299,11 @@ async function verarbeiten(source, k) {
         ? await ki.planAuslesen({ datei: a.content.toString("base64"), mime: a.mime })
         : await ki.angebotAuslesen({
           datei: a.content.toString("base64"), mime: a.mime,
-          arbeiten: ki.arbeitenAusPreisliste(api.alle()), vorhanden: ki.materialAufBaustelle(api.alle(), b.id),
+          arbeiten: ki.arbeitenAusPreisliste(api.alle()), vorhanden: ki.materialAufBaustelle(api.alle(), b.id), firma: eigeneFirma,
         });
       api.neuerDatensatz({ typ: "vorschlag", baustelleId: b.id, art, dateiId: id, dateiName: a.filename || "", daten });
+      // Angaben zum Beleg gleich am Anhang merken (Liste „Belege vom Lieferanten“ bei Material und Angebot)
+      if (art === "angebot") api.aendern(id, { lieferant: daten.lieferant || lieferantName || "", dokumentart: daten.dokumentart || "", preisart: daten.preisart || "", nummer: daten.angebotsnummer || "", belegDatum: daten.datum || "" });
       const dokName = { auftragsbestaetigung: "Auftragsbestätigung", lieferschein: "Lieferschein", rechnung: "Rechnung" }[daten.dokumentart] || "Angebot";
       ergebnisse.push(`${a.filename}: ${art === "plan" ? "Plan" : dokName} ausgelesen`);
     } catch (e) {

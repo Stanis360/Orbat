@@ -274,6 +274,44 @@ const server = http.createServer(async (req, res) => {
       await mail.verarbeiten(await body(req), { email: "test@example.com", verlauf: [] });
       return antwort(res, 200, { ok: true });
     }
+    // Beleg (Angebot, Lieferschein, Rechnung vom Lieferanten), der in der App eingelesen wurde, bei der Baustelle ablegen
+    if (url.pathname === "/api/datei/neu" && req.method === "POST") {
+      try {
+        const d = JSON.parse((await body(req)).toString("utf8"));
+        const b = bestand.records[d.baustelleId];
+        if (!b || b.typ !== "baustelle" || b.deleted) return antwort(res, 400, { fehler: "Die Baustelle ist auf dem Server noch nicht bekannt – bitte kurz warten, bis abgeglichen ist." });
+        const endung = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[d.mime];
+        if (!endung) return antwort(res, 400, { fehler: "Dieser Dateityp wird nicht abgelegt." });
+        const inhalt = Buffer.from(String(d.datei || ""), "base64");
+        if (inhalt.length < 100) return antwort(res, 400, { fehler: "Die Datei ist leer." });
+        const text = (x, n = 120) => String(x ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, n);
+        const wahl = (x, erlaubt) => (erlaubt.includes(x) ? x : "");
+        const angaben = {
+          lieferant: text(d.lieferant), nummer: text(d.nummer, 40), belegDatum: text(d.belegDatum, 20),
+          dokumentart: wahl(d.dokumentart, ["angebot", "auftragsbestaetigung", "lieferschein", "rechnung", "sonstiges"]),
+          preisart: wahl(d.preisart, ["netto", "listenpreis", "rabattpreis"]),
+        };
+        // Dasselbe Dokument noch einmal eingelesen → nicht doppelt ablegen, nur die Angaben auffrischen
+        const hash = require("crypto").createHash("sha1").update(inhalt).digest("hex");
+        const gleich = Object.values(bestand.records).find((r) => r.typ === "datei" && !r.deleted && r.baustelleId === b.id && r.hash === hash);
+        if (gleich) {
+          aendern(gleich.id, angaben);
+          return antwort(res, 200, { ok: true, id: gleich.id, name: gleich.name, schonDa: true });
+        }
+        const id = require("crypto").randomBytes(16).toString("hex");
+        const ordnerDateien = path.join(DATEN_ORDNER, "dateien");
+        fs.mkdirSync(ordnerDateien, { recursive: true });
+        fs.writeFileSync(path.join(ordnerDateien, `${id}.${endung}`), inhalt);
+        const rec = neuerDatensatz({
+          id, typ: "datei", baustelleId: b.id, name: text(d.name).replace(/[\\/:*?"<>|]/g, "-") || `Beleg.${endung}`, mime: d.mime, endung,
+          groesse: inhalt.length, art: "angebot", quelle: "eingelesen", datum: new Date().toLocaleDateString("sv-SE"), hash, ...angaben,
+        });
+        console.log(`${new Date().toLocaleTimeString("de-DE")}  Beleg abgelegt: ${rec.name} → ${b.name}`);
+        return antwort(res, 200, { ok: true, id: rec.id, name: rec.name });
+      } catch (e) {
+        return antwort(res, 400, { fehler: String(e.message || e) });
+      }
+    }
     const datei = /^\/api\/datei\/([a-f0-9]{32})$/.exec(url.pathname);
     if (datei) {
       const pfad = mail.dateiPfad(datei[1]);

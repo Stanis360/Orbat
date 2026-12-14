@@ -2,6 +2,7 @@
 import * as store from "./store.js";
 import { $, esc, zahl, fmt, euro, heute, datum, nachDatum, formular, herunterladen, dialog } from "./ui.js";
 import { mailDialog, mailEinstellungen } from "./senden.js";
+import { belegeKarte, belegeVerknuepfen } from "./belege.js";
 
 export const EINHEITEN = ["Stk", "m", "lm", "m²", "m³", "kg", "t", "l", "Sack", "Eimer", "Rolle", "Paket", "Karton", "Palette", "Std", "pauschal"];
 export const MSTATUS = { zu_bestellen: "Zu bestellen", bestellt: "Bestellt", vorhanden: "Vorhanden" };
@@ -87,6 +88,7 @@ export function tabMaterial(b, ziel) {
       <button class="btn" id="frei">＋ Freie Eingabe</button>
       <button class="btn breit" id="ki-angebot" title="Foto oder PDF von Lieferschein, Rechnung oder Angebot des Lieferanten einlesen (KI)">📄 Lieferschein / Angebot einlesen</button>
     </div>
+    ${belegeKarte(b)}
     <div class="filter">
       ${[["alle", "Alle", alle.length], ...Object.entries(MSTATUS).map(([k, l]) => [k, l, anzahl(k)])]
         .map(([k, l, n]) => `<button class="chip ${k === filter ? "aktiv" : ""}" data-filter="${k}">${l} <small>${n}</small></button>`).join("")}
@@ -94,6 +96,7 @@ export function tabMaterial(b, ziel) {
     <div class="liste">${liste.map((m) => materialZeile(m)).join("") || `<div class="leer">${alle.length ? "Nichts in diesem Filter." : "Noch kein Material eingetragen."}</div>`}</div>`;
   ziel.querySelectorAll("[data-filter]").forEach((el) => (el.onclick = () => { sessionStorage.setItem("matFilter", el.dataset.filter); neuZeichnen(); }));
   verknuepfen(ziel, b);
+  belegeVerknuepfen(ziel);
   $("#auswahl").onclick = () => auswahlDialog(b);
   $("#frei").onclick = () => materialBearbeiten(b);
   $("#ki-angebot").onclick = () => angebotEinlesen?.(b);

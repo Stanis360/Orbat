@@ -83,6 +83,8 @@ const ANGEBOT_SCHEMA = {
   type: "object",
   properties: {
     dokumentart: { type: "string", enum: ["angebot", "auftragsbestaetigung", "lieferschein", "rechnung", "sonstiges"] },
+    // Für wen gelten die Preise? (oft kommt dasselbe Angebot einmal mit Listen- und einmal mit Nettopreisen)
+    preisart: { type: "string", enum: ["netto", "listenpreis", "rabattpreis"] },
     lieferant: textOderNull,
     angebotsnummer: textOderNull,
     datum: textOderNull,
@@ -96,11 +98,12 @@ const ANGEBOT_SCHEMA = {
           menge: { type: "number" },
           einheit: { type: "string" },
           einzelpreis_netto: zahlOderNull,
+          listenpreis: zahlOderNull,
           rabatt_prozent: zahlOderNull,
           gesamt_netto: zahlOderNull,
           bezug: textOderNull,
         },
-        required: ["bezeichnung", "artikelnummer", "menge", "einheit", "einzelpreis_netto", "rabatt_prozent", "gesamt_netto", "bezug"],
+        required: ["bezeichnung", "artikelnummer", "menge", "einheit", "einzelpreis_netto", "listenpreis", "rabatt_prozent", "gesamt_netto", "bezug"],
         additionalProperties: false,
       },
     },
@@ -121,7 +124,7 @@ const ANGEBOT_SCHEMA = {
       },
     },
   },
-  required: ["dokumentart", "lieferant", "angebotsnummer", "datum", "positionen", "summe_netto", "hinweise", "arbeiten"],
+  required: ["dokumentart", "preisart", "lieferant", "angebotsnummer", "datum", "positionen", "summe_netto", "hinweise", "arbeiten"],
   additionalProperties: false,
 };
 
@@ -151,9 +154,17 @@ Gib jede Warenposition einzeln zurück:
 - artikelnummer: Artikel-/Kodex-Nummer des Lieferanten, falls vorhanden.
 - menge und einheit (Stk, m², lfm, Sack, Eimer, Karton, Palette, kg …) wie im Dokument.
 - einzelpreis_netto: Preis je Einheit OHNE MwSt. und NACH Abzug von Rabatten. Steht nur ein Listenpreis mit Rabatt da, rechne ihn aus. rabatt_prozent: der angewendete Rabatt, sonst null.
+  Stehen nur Preise inkl. MwSt. da, rechne mit dem angegebenen Steuersatz auf netto zurück und schreibe das in "hinweise".
+- listenpreis: der Listenpreis je Einheit VOR Rabatt (ohne MwSt.), wenn das Dokument ihn eigens zeigt; sonst null.
 - gesamt_netto: Positionsbetrag ohne MwSt.
 - Transport, Fracht, Palettenpfand und ähnliche Kosten als eigene Position aufnehmen. Zwischensummen, MwSt.-Zeilen und Überträge NICHT als Position.
 - lieferant, angebotsnummer, datum (TT.MM.JJJJ) und summe_netto (Gesamtsumme ohne MwSt.) aus dem Kopf bzw. Fuß des Dokuments.
+- preisart: Für wen gelten die Preise (einzelpreis_netto)? Lieferanten schicken für eine Baustelle oft zwei oder drei Angebote mit denselben Positionen:
+  "netto" = Einkaufspreis des Fliesenlegers (Händler-/Wiederverkäuferpreis, Nettopreis nach SEINEM Rabatt; meist an den Fliesenleger-Betrieb adressiert).
+  "listenpreis" = Listenpreise ohne Rabatt für den Endkunden (Bruttopreis, listino; oft an den Endkunden/Bauherrn adressiert).
+  "rabattpreis" = Angebot für den Endkunden mit rabattierten Preisen (Listenpreis minus Kundenrabatt, Aktions-/Sonderpreis).
+  Achte auf Empfänger und Wörter wie "Netto", "Händlerpreis", "Listenpreis", "Rabatt". Auftragsbestätigungen, Lieferscheine und Rechnungen sind immer "netto".
+  Im Zweifel: an den Fliesenleger-Betrieb adressiert → "netto"; an den Endkunden adressiert → mit Rabatt "rabattpreis", ohne "listenpreis".
 - Lieferscheine haben oft keine Preise: dann einzelpreis_netto, rabatt_prozent und gesamt_netto = null.
 - Erfinde nichts; was fehlt, ist null. Auffälligkeiten (z.B. unleserlich, Preise inkl. MwSt.) kurz in "hinweise".
 - bezug: Ist eine Liste "Material, das schon auf der Baustelle steht" mitgegeben und ist die Position derselbe Artikel wie ein Eintrag dort
@@ -325,7 +336,8 @@ function planAuslesen({ datei, mime, hinweis }) {
 
 // arbeiten: [{ name, einheit, kategorie }] – die Arbeiten aus der Preisliste, damit die KI passende vorschlagen kann
 // vorhanden: [{ id, bezeichnung, menge, einheit, status }] – Material, das schon auf der Baustelle steht (gegen doppelte Einträge)
-function angebotAuslesen({ datei, mime, arbeiten, vorhanden }) {
+// firma: Name des eigenen Betriebs (damit die KI erkennt, ob das Angebot an ihn oder an den Endkunden geht)
+function angebotAuslesen({ datei, mime, arbeiten, vorhanden, firma }) {
   const kurz = (x, n = 200) => String(x ?? "").replace(/[\r\n|]+/g, " ").slice(0, n);
   const liste = (Array.isArray(arbeiten) ? arbeiten : [])
     .filter((a) => a && typeof a.name === "string" && a.name.trim())
@@ -338,6 +350,7 @@ function angebotAuslesen({ datei, mime, arbeiten, vorhanden }) {
   return auswerten({
     datei, mime, schema: ANGEBOT_SCHEMA, anweisung: ANGEBOT_ANWEISUNG, effort: "medium",
     frage: "Lies alle Positionen aus diesem Dokument aus." +
+      (firma && String(firma).trim() ? `\n\nDer Fliesenleger-Betrieb (Empfänger von Netto-Angeboten, nie der Endkunde): ${kurz(firma, 120)}` : "") +
       (liste.length ? `\n\nArbeiten aus der Preisliste (Name | Einheit | Kategorie):\n${liste.join("\n")}` : "\n\nKeine Arbeiten-Liste mitgegeben: arbeiten = [].") +
       (da.length ? `\n\nMaterial, das schon auf der Baustelle steht (id | Bezeichnung | Menge | Status):\n${da.join("\n")}` : "\n\nAuf der Baustelle steht noch kein Material: bezug = null."),
   });
