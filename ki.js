@@ -102,8 +102,11 @@ const ANGEBOT_SCHEMA = {
           rabatt_prozent: zahlOderNull,
           gesamt_netto: zahlOderNull,
           bezug: textOderNull,
+          // Für den Steckbrief: Fliesen gleicher Charge/Kaliber haben denselben Farbton und dieselbe Größe
+          charge: textOderNull,
+          kaliber: textOderNull,
         },
-        required: ["bezeichnung", "artikelnummer", "menge", "einheit", "einzelpreis_netto", "listenpreis", "rabatt_prozent", "gesamt_netto", "bezug"],
+        required: ["bezeichnung", "artikelnummer", "menge", "einheit", "einzelpreis_netto", "listenpreis", "rabatt_prozent", "gesamt_netto", "bezug", "charge", "kaliber"],
         additionalProperties: false,
       },
     },
@@ -157,6 +160,8 @@ Gib jede Warenposition einzeln zurück:
   Stehen nur Preise inkl. MwSt. da, rechne mit dem angegebenen Steuersatz auf netto zurück und schreibe das in "hinweise".
 - listenpreis: der Listenpreis je Einheit VOR Rabatt (ohne MwSt.), wenn das Dokument ihn eigens zeigt; sonst null.
 - gesamt_netto: Positionsbetrag ohne MwSt.
+- charge: Charge/Partie/Los/Tonalität der Ware, falls angegeben (Charge, Partie, Lotto, Lot, Tono, Tonalità, Batch) – v.a. auf Lieferscheinen und Rechnungen bei Fliesen; sonst null.
+  kaliber: Kaliber der Fliese (Kaliber, Calibro, Cal.), falls angegeben; sonst null. Nur übernehmen, was wirklich dasteht.
 - Transport, Fracht, Palettenpfand und ähnliche Kosten als eigene Position aufnehmen. Zwischensummen, MwSt.-Zeilen und Überträge NICHT als Position.
 - lieferant, angebotsnummer, datum (TT.MM.JJJJ) und summe_netto (Gesamtsumme ohne MwSt.) aus dem Kopf bzw. Fuß des Dokuments.
 - preisart: Für wen gelten die Preise (einzelpreis_netto)? Lieferanten schicken für eine Baustelle oft zwei oder drei Angebote mit denselben Positionen:

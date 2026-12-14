@@ -1,10 +1,10 @@
 // Service Worker: hält die App-Dateien auf dem Gerät vor, damit die App
 // auch ohne Verbindung zum Server (z.B. auf der Baustelle) startet.
 // Die Daten selbst liegen ohnehin auf dem Gerät (IndexedDB).
-const VERSION = "baustellen-v35";
+const VERSION = "baustellen-v36";
 const DATEIEN = [
   "./", "index.html", "style.css", "manifest.webmanifest",
-  "js/app.js", "js/store.js", "js/sync.js", "js/grundriss.js", "js/fotos.js", "js/preise.js", "js/ui.js", "js/dokument.js", "js/ki.js", "js/belege.js", "js/kontrolle.js", "js/senden.js", "js/diktat.js", "js/update.js", "js/offen.js", "js/einstellungen.js",
+  "js/app.js", "js/store.js", "js/sync.js", "js/grundriss.js", "js/fotos.js", "js/preise.js", "js/ui.js", "js/dokument.js", "js/ki.js", "js/belege.js", "js/kontrolle.js", "js/steckbrief.js", "js/unterschrift.js", "js/senden.js", "js/diktat.js", "js/update.js", "js/offen.js", "js/einstellungen.js",
   "icons/icon.svg", "icons/icon-192.png", "vorlagen/preisliste.txt",
 ];
 

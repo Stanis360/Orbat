@@ -9,6 +9,8 @@ import { diktieren } from "./diktat.js";
 import * as update from "./update.js";
 import * as offen from "./offen.js";
 import * as einstellungen from "./einstellungen.js";
+import { steckbriefKarte, steckbriefVerknuepfen, suchTeile } from "./steckbrief.js";
+import * as unterschrift from "./unterschrift.js";
 import { $, esc, zahl, fmt, euro, heute, datum, nachDatum, formular, dialog } from "./ui.js";
 
 const inhalt = $("#inhalt");
@@ -75,9 +77,17 @@ function ansichtListe() {
   let alle = store.liste("baustelle");
   const anzahl = { offen: 0, fertig: 0, alle: alle.length };
   alle.forEach((b) => (b.status === "fertig" ? anzahl.fertig++ : anzahl.offen++));
+  // Suche: in allen Baustellen (auch fertigen) – Name, Kunde, Adresse und Steckbrief (Fliese, Charge, Fugenfarbe …)
+  const treffer = new Map();
   alle = alle
-    .filter((b) => filter === "alle" || (filter === "fertig" ? b.status === "fertig" : b.status !== "fertig"))
-    .filter((b) => !suche || [b.name, b.kunde, b.adresse].join(" ").toLowerCase().includes(suche))
+    .filter((b) => suche || filter === "alle" || (filter === "fertig" ? b.status === "fertig" : b.status !== "fertig"))
+    .filter((b) => {
+      if (!suche) return true;
+      if ([b.name, b.kunde, b.adresse].join(" ").toLowerCase().includes(suche)) return true;
+      const t = suchTeile(b).find((x) => x.toLowerCase().includes(suche));
+      if (t) treffer.set(b.id, t);
+      return !!t;
+    })
     .sort((a, b) => (a.status === "laufend" ? 0 : 1) - (b.status === "laufend" ? 0 : 1) || b.updatedAt - a.updatedAt);
 
   inhalt.innerHTML = `
@@ -86,15 +96,16 @@ function ansichtListe() {
       <input id="suche" type="search" placeholder="Suchen …" value="${esc(sessionStorage.getItem("suche") || "")}">
       <button class="btn" id="diktieren" title="Diktieren: Stunden, Material, Maße sprechen">🎤 Diktieren</button>
     </div>
-    <div class="filter">
+    ${suche ? `<p class="leise klein such-hinweis">Suche in allen Baustellen – auch fertigen und im Steckbrief (Fliese, Charge, Fugenfarbe …)</p>` : `<div class="filter">
       ${[["offen", "Offen"], ["fertig", "Fertig"], ["alle", "Alle"]].map(([k, l]) => `<button class="chip ${k === filter ? "aktiv" : ""}" data-filter="${k}">${l} <small>${anzahl[k]}</small></button>`).join("")}
-    </div>
+    </div>`}
     <div class="liste">
       ${alle.map((b) => {
         const s = summen(b.id);
         return `<a class="karte baustelle" href="#/b/${b.id}">
           <div class="zeile"><b>${esc(b.name)}</b><span class="status ${b.status || "geplant"}">${STATUS[b.status] || "Geplant"}</span></div>
           ${b.kunde || b.adresse ? `<div class="leise">${esc([b.kunde, b.adresse].filter(Boolean).join(" · "))}</div>` : ""}
+          ${treffer.has(b.id) ? `<div class="such-treffer">🔎 ${esc(treffer.get(b.id))}</div>` : ""}
           ${(() => {
             const z = [s.std && `<span>⏱ ${fmt(s.std)} h</span>`, s.stdVk + s.matVk && `<span>💶 ${euro(s.stdVk + s.matVk)}</span>`,
               s.zuBestellen && `<span class="warn">🛒 ${s.zuBestellen} zu bestellen</span>`,
@@ -196,13 +207,19 @@ function tabInfo(b, ziel) {
       ${zeile("Bauparzelle", esc(b.bauparzelle))}
       ${b.notiz ? `<div class="notiz">${esc(b.notiz)}</div>` : ""}
     </div>
+    ${steckbriefKarte(b)}
+    ${unterschrift.unterschriftenKarte(b)}
     ${dateien.length ? `<h2>Anhänge (${dateien.length})</h2>
     <div class="karte liste-kompakt">${dateien.map((d) => `<div class="zeile datei" data-datei="${d.id}" role="button" tabindex="0">
       <span class="datei-name">${icon(d)} ${esc(d.name)}<small class="leise">${esc([{ plan: "Plan", angebot: "Beleg vom Lieferanten", dokument: "Dokument" }[d.art], d.quelle && (d.quelle === "eingelesen" ? "eingelesen" : `aus ${d.quelle}`), d.datum && datum(d.datum), d.groesse && Math.round(d.groesse / 1024) + " KB"].filter(Boolean).join(" · "))}</small></span>
       <button class="mini" data-datei-weg="${d.id}" aria-label="Löschen">🗑</button>
     </div>`).join("")}</div>` : ""}
-    <div class="knopfreihe"><a class="btn" href="#/bericht/${b.id}">🖨 Bericht / Leistungsnachweis</a></div>`;
+    <div class="knopfreihe"><a class="btn" href="#/bericht/${b.id}">🖨 Bericht / Leistungsnachweis</a>
+      <button class="btn" id="unterschreiben" title="Regiebericht oder Abnahme am Handy vom Kunden unterschreiben lassen">✍ Unterschreiben lassen</button></div>`;
   $("#bearbeiten").onclick = () => baustelleBearbeiten(b);
+  $("#unterschreiben").onclick = () => unterschrift.unterschreiben(b, zeigen);
+  steckbriefVerknuepfen(ziel, b, zeigen);
+  unterschrift.unterschriftenVerknuepfen(ziel, (d) => ki.dateiOeffnen(d), zeigen);
   $("#diktieren-b").onclick = () => diktieren(b.id);
   $("#bezahlt")?.addEventListener("click", async () => { await store.speichern({ ...store.get(b.id), bezahlt: heute() }); zeigen(); });
   ziel.querySelectorAll("[data-pruefen]").forEach((el) => (el.onclick = () => ki.vorschlagPruefen(b, store.get(el.dataset.pruefen))));
@@ -284,7 +301,7 @@ function tabStunden(b, ziel) {
     </div>
     <div class="liste">${liste.map((s) => `
       <button class="karte eintrag" data-id="${s.id}">
-        <div class="zeile"><b>${datum(s.datum)}</b><span class="wert">${fmt(zahl(s.stunden))} h</span></div>
+        <div class="zeile"><b>${datum(s.datum)}${unterschrift.regieUnterschrieben(b.id, s.datum) ? ` <small class="unterschrieben" title="Im unterschriebenen Regiebericht">✍ unterschrieben</small>` : ""}</b><span class="wert">${fmt(zahl(s.stunden))} h</span></div>
         <div class="zeile leise"><span>${esc([s.person, s.satz, s.von && s.bis ? `${s.von}–${s.bis}` : "", s.taetigkeit].filter(Boolean).join(" · "))}</span><span>${preise.stdVk(s) != null ? euro(preise.stdVk(s)) : ""}</span></div>
       </button>`).join("") || `<div class="leer">Noch keine Stunden eingetragen.</div>`}
     </div>
@@ -447,6 +464,7 @@ function ansichtBericht(id) {
   const betrag = (v) => (v == null ? "" : euro(v));
   inhalt.innerHTML = `
     <div class="knopfreihe nicht-drucken"><button class="btn primaer" onclick="print()">🖨 Drucken / als PDF speichern</button>
+      <button class="btn" id="bericht-unterschreiben">✍ Unterschreiben lassen</button>
       <label class="btn"><input type="checkbox" id="mit-preisen" ${mitPreisen ? "checked" : ""}> Preise</label>
       ${fotoListe.length ? `<label class="btn"><input type="checkbox" id="mit-fotos" ${mitFotos ? "checked" : ""}> Fotos (${fotoListe.length})</label>` : ""}</div>
     <article class="bericht">
@@ -476,6 +494,7 @@ function ansichtBericht(id) {
       ${fotoListe.length && mitFotos ? `<h3>Fotos</h3><div class="bericht-fotos">${fotoListe.map((f) => `
         <figure><img data-gross="${f.id}" src="${f.thumb}" alt=""><figcaption>${datum(f.datum)}${f.zeit ? " " + f.zeit : ""}${f.notiz ? " – " + esc(f.notiz) : ""}</figcaption></figure>`).join("")}</div>` : ""}
     </article>`;
+  $("#bericht-unterschreiben").onclick = () => unterschrift.unterschreiben(b, () => (location.hash = `#/b/${id}`));
   $("#mit-preisen").addEventListener("change", async (e) => { await store.setMeta("berichtPreise", e.target.checked); zeigen(); });
   $("#mit-fotos")?.addEventListener("change", async (e) => { await store.setMeta("berichtFotos", e.target.checked); zeigen(); });
   inhalt.querySelectorAll("[data-gross]").forEach(async (img) => { const u = await fotos.grossUrl(img.dataset.gross); if (u) img.src = u; });

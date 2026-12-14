@@ -20,6 +20,8 @@ function preisPruefung(m) {
   const menge = zahl(m.menge) || 0, belegMenge = zahl(m.belegMenge);
   const hand = m.vkQuelle === "hand";
   const hin = [];
+  // Retouren: die Menge ist schon abgezogen – zum Vergleich mit dem Beleg wieder dazurechnen
+  const zurueck = retourMenge(m);
   // Kundenpreis: Rabattpreis vor Listenpreis
   const soll = rabatt != null ? { vk: rabatt, q: "rabatt", name: "Rabattangebot" } : liste != null ? { vk: liste, q: "liste", name: "Listenpreis" } : null;
   if (vk == null) {
@@ -30,7 +32,8 @@ function preisPruefung(m) {
   }
   if (vk != null && ek != null && vk < ek - 0.005) hin.push({ stufe: "warn", text: `Kundenpreis unter dem Einkauf (${pf(ek)})` });
   if (ek == null && vk != null) hin.push({ stufe: "info", text: liste != null || rabatt != null ? "Einkauf fehlt – Netto-Angebot noch nicht eingelesen?" : "ohne Einkaufspreis" });
-  if (belegMenge != null && Math.abs(belegMenge - menge) > 1e-6) hin.push({ stufe: "info", text: `Menge laut Lieferant ${fmt(belegMenge, 3)} ${m.einheit || ""}`.trim() });
+  if (zurueck) hin.push({ stufe: "info", text: `↩ ${fmt(zurueck, 3)} ${m.einheit || ""} zurück zum Lieferanten – nicht verrechnet` });
+  if (belegMenge != null && Math.abs(belegMenge - menge - zurueck) > 1e-6) hin.push({ stufe: "info", text: `Menge laut Lieferant ${fmt(belegMenge, 3)} ${m.einheit || ""}`.trim() });
   return { m, ek, vk, liste, rabatt, menge, hin, auf: ek != null && vk != null ? prozent(ek, vk) : null };
 }
 
@@ -40,6 +43,9 @@ const BODEN = /boden|fu(ß|ss)boden|estrich|terrasse|balkon/i;
 const WAND = /wand|wände|waende|spiegel/i;
 const FLIESE_NICHT = /kleber|klebe|fug|silikon|abdicht|dicht|matte|profil|sockel|leiste|stufe|grundier|ausgleich|estrich|band|schiene|entkoppl|dämm|daemm|primer|spachtel|mörtel|moertel|reinig|verlegen|arbeit/i;
 const M2 = /^(m²|m2|qm|mq|m\^2)$/i;
+// Fliese = Material in m², das kein Kleber, Fugenmörtel, Profil usw. ist
+export const istFliese = (m) => preise.artVon(m) === "material" && M2.test(String(m.einheit || "").trim()) && !FLIESE_NICHT.test(m.bezeichnung || "");
+export const retourMenge = (m) => store.liste("retour", (r) => r.materialId === m.id).reduce((s, r) => s + (zahl(r.menge) || 0), 0);
 const FORMAT = /(\d{1,3}(?:[.,]\d)?)\s*[x×\/*]\s*(\d{1,3}(?:[.,]\d)?)/i;
 const formatVon = (t) => { const f = FORMAT.exec(t || ""); return f ? `${zahl(f[1])}x${zahl(f[2])}` : ""; };
 
@@ -76,7 +82,7 @@ export function fliesenCheck(b) {
   }
   const fliesen = { boden: [], wand: [], offen: [] };
   for (const m of material) {
-    if (preise.artVon(m) !== "material" || !M2.test(String(m.einheit || "").trim()) || FLIESE_NICHT.test(m.bezeichnung || "")) continue;
+    if (!istFliese(m)) continue;
     const menge = zahl(m.menge) || 0;
     if (!menge) continue;
     const fo = formate.get(formatVon(m.bezeichnung));

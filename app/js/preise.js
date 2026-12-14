@@ -93,9 +93,15 @@ export function tabMaterial(b, ziel) {
       ${[["alle", "Alle", alle.length], ...Object.entries(MSTATUS).map(([k, l]) => [k, l, anzahl(k)])]
         .map(([k, l, n]) => `<button class="chip ${k === filter ? "aktiv" : ""}" data-filter="${k}">${l} <small>${n}</small></button>`).join("")}
     </div>
-    <div class="liste">${liste.map((m) => materialZeile(m)).join("") || `<div class="leer">${alle.length ? "Nichts in diesem Filter." : "Noch kein Material eingetragen."}</div>`}</div>`;
+    <div class="liste">${liste.map((m) => materialZeile(m)).join("") || `<div class="leer">${alle.length ? "Nichts in diesem Filter." : "Noch kein Material eingetragen."}</div>`}</div>
+    ${(() => {
+      const rl = retouren((r) => r.baustelleId === b.id).sort((x, y) => (x.status === "gutschrift") - (y.status === "gutschrift") || (y.datum || "").localeCompare(x.datum || ""));
+      return rl.length ? `<h2>↩ Retouren zum Lieferanten (${rl.length})</h2><div class="liste">${retourenHtml(rl)}</div>
+        <p class="leise klein mitte">Wird dem Kunden nicht verrechnet. Status antippen: Zurückbringen → Gutschrift offen → Gutschrift da.</p>` : "";
+    })()}`;
   ziel.querySelectorAll("[data-filter]").forEach((el) => (el.onclick = () => { sessionStorage.setItem("matFilter", el.dataset.filter); neuZeichnen(); }));
   verknuepfen(ziel, b);
+  retourenVerknuepfen(ziel);
   belegeVerknuepfen(ziel);
   $("#auswahl").onclick = () => auswahlDialog(b);
   $("#frei").onclick = () => materialBearbeiten(b);
@@ -105,7 +111,8 @@ export function tabMaterial(b, ziel) {
 function materialZeile(m, mitBaustelle) {
   const vk = matVk(m), st = mstatus(m);
   const bs = mitBaustelle ? store.get(m.baustelleId) : null;
-  const unter = [mitBaustelle ? bs?.name : datum(m.datum), m.notiz].filter(Boolean).map(esc).join(" · ");
+  const zurueck = retouren((r) => r.materialId === m.id).reduce((s, r) => s + (zahl(r.menge) || 0), 0);
+  const unter = [mitBaustelle ? bs?.name : datum(m.datum), m.notiz, zurueck && `↩ ${fmt(zurueck, 3)} ${m.einheit || ""} zurück`].filter(Boolean).map(esc).join(" · ");
   return `<div class="karte eintrag material" data-id="${m.id}" role="button" tabindex="0">
     <div class="zeile"><b>${esc(m.bezeichnung)}${artVon(m) === "arbeit" ? ` <span class="art-tag">Arbeit</span>` : ""}</b><span class="wert">${fmt(menge(m))} ${esc(m.einheit || "")}</span></div>
     <div class="zeile leise">
@@ -148,9 +155,14 @@ export async function materialBearbeiten(b, m) {
     { n: "notiz", l: "Notiz / Lieferant" },
   ];
   if (!m) felder.push({ n: "inListe", l: "Neu in die Preisliste aufnehmen", typ: "check", standard: "1" });
+  // Retoure: übrige ganze Kartons zurück zum Lieferanten – werden dem Kunden nicht verrechnet
+  else if (m.einheit !== "pauschal") felder.splice(felder.length - 1, 0, { n: "retour", l: "↩ Davon zurück zum Lieferanten (Retour)", typ: "zahl", halb: true, platzhalter: "Menge" });
   const info = (form) => {
     const mg = zahl(form.menge.value) || 0, ek = zahl(form.preis.value), vk = zahl(form.vk.value);
-    form.info.textContent = [vk != null ? `Kunde: ${euro(mg * vk)}` : "Kein Kundenpreis", ek != null ? `Einkauf: ${euro(mg * ek)}` : ""].filter(Boolean).join(" · ");
+    const r = form.retour ? zahl(form.retour.value) || 0 : 0;
+    form.info.textContent = r > mg ? `⚠ Retour (${fmt(r, 3)}) ist mehr als die Menge (${fmt(mg, 3)})`
+      : [r ? `↩ ${fmt(r, 3)} ${form.einheit.value} zurück, ${fmt(mg - r, 3)} bleiben` : "", vk != null ? `Kunde: ${euro((mg - r) * vk)}` : "Kein Kundenpreis", ek != null ? `Einkauf: ${euro((mg - r) * ek)}` : "",
+        r && ek != null ? `Gutschrift ca. ${euro(r * ek)}` : ""].filter(Boolean).join(" · ");
     if (form.inListe) form.inListe.closest("label").hidden = !!artikelNachName(form.bezeichnung.value);
   };
   const erg = await formular({
@@ -183,7 +195,7 @@ export async function materialBearbeiten(b, m) {
   });
   if (!erg) return;
   if (erg.__loeschen) { await store.loeschen(m.id); return neuZeichnen(); }
-  const { inListe, ...daten } = erg;
+  const { inListe, retour, ...daten } = erg;
   // Kundenpreis von Hand geändert: merken, woher er kommt (für die Kontrolle und das nächste eingelesene Angebot)
   if (m && zahl(daten.vk) !== zahl(m.vk)) {
     const vk = zahl(daten.vk), gl = (x) => vk != null && zahl(x) != null && Math.abs(vk - zahl(x)) < 0.005;
@@ -198,8 +210,92 @@ export async function materialBearbeiten(b, m) {
     const a = await store.speichern({ typ: "artikel", name: daten.bezeichnung, einheit: daten.einheit, ek: daten.preis, vk: daten.vk, lieferant: daten.notiz, art: daten.art });
     artikelId = a.id;
   }
+  const r = zahl(retour) || 0;
+  if (m && r > 0) {
+    const mg = zahl(daten.menge) || 0;
+    if (r > mg + 1e-9) alert(`Die Retour (${fmt(r, 3)}) ist mehr als die Menge (${fmt(mg, 3)}) – die Retour wurde nicht eingetragen.`);
+    else {
+      daten.menge = zahlText(mg - r);
+      await store.speichern({
+        typ: "retour", baustelleId: b.id, materialId: m.id, bezeichnung: daten.bezeichnung, menge: zahlText(r), einheit: daten.einheit,
+        preis: daten.preis, lieferant: lieferantVon({ ...m, ...daten, artikelId }), status: "offen", datum: heute(),
+      });
+    }
+  }
   await store.speichern({ ...(m || { typ: "material", baustelleId: b.id }), ...daten, artikelId });
   neuZeichnen();
+}
+
+// =====================================================================
+//  Retouren: übriges Material zurück zum Lieferanten → Gutschrift
+// =====================================================================
+export const RSTATUS = { offen: "Zurückbringen", zurueck: "Gutschrift offen", gutschrift: "Gutschrift da ✓" };
+const RNAECHSTER = { offen: "zurueck", zurueck: "gutschrift", gutschrift: "offen" };
+const zahlText = (n) => String(Math.round(n * 1000) / 1000).replace(".", ",");
+const lieferantVon = (m) => (m.artikelId && store.get(m.artikelId)?.lieferant) || String(m.notiz || "").split(",")[0].trim();
+export const retouren = (filter) => store.liste("retour", filter);
+const gutschrift = (r) => (zahl(r.preis) != null ? (zahl(r.menge) || 0) * zahl(r.preis) : null);
+
+function retourZeile(r, mitBaustelle) {
+  const g = gutschrift(r), bs = mitBaustelle ? store.get(r.baustelleId) : null;
+  const seit = r.status === "zurueck" && r.zurueckAm ? ` seit ${new Date(r.zurueckAm + "T12:00").toLocaleDateString("de-DE")}` : "";
+  return `<div class="karte eintrag retour" data-retour="${r.id}" role="button" tabindex="0">
+    <div class="zeile"><b>↩ ${esc(r.bezeichnung)}</b><span class="wert">${fmt(zahl(r.menge) || 0, 3)} ${esc(r.einheit || "")}</span></div>
+    <div class="zeile leise">
+      <span>${esc([bs?.name, r.lieferant, g != null && "Gutschrift ca. " + euro(g)].filter(Boolean).join(" · "))}${esc(seit)}</span>
+      <span class="rechts"><button class="rstatus ${r.status}" data-rstatus="${r.id}" title="Antippen zum Weiterschalten">${RSTATUS[r.status] || RSTATUS.offen}</button></span>
+    </div>
+  </div>`;
+}
+
+export function retourenHtml(liste, mitBaustelle) { return liste.map((r) => retourZeile(r, mitBaustelle)).join(""); }
+
+async function retourBearbeiten(r) {
+  const erg = await formular({
+    titel: "Retour bearbeiten",
+    werte: { ...r },
+    loeschbar: true,
+    felder: [
+      { n: "menge", l: `Menge zurück (${r.einheit || ""})`, typ: "zahl", halb: true },
+      { n: "status", l: "Status", typ: "select", opt: Object.entries(RSTATUS), halb: true },
+      { n: "lieferant", l: "Lieferant", halb: true },
+      { n: "notiz", l: "Notiz (z.B. Gutschrift-Nr.)", halb: true },
+    ],
+  });
+  if (!erg) return;
+  const mat = r.materialId && store.get(r.materialId);
+  if (erg.__loeschen) {
+    // Retour gelöscht: die Menge gehört wieder zum Material (und wird verrechnet)
+    if (mat) await store.speichern({ ...mat, menge: zahlText((zahl(mat.menge) || 0) + (zahl(r.menge) || 0)) });
+    await store.loeschen(r.id);
+    return neuZeichnen();
+  }
+  const diff = (zahl(erg.menge) || 0) - (zahl(r.menge) || 0);
+  if (mat && Math.abs(diff) > 1e-9) {
+    if ((zahl(mat.menge) || 0) - diff < -1e-9) { alert("So viel ist beim Material nicht mehr übrig."); return; }
+    await store.speichern({ ...mat, menge: zahlText((zahl(mat.menge) || 0) - diff) });
+  }
+  await store.speichern({ ...r, ...erg, menge: zahlText(zahl(erg.menge) || 0), ...statusDaten(r, erg.status) });
+  neuZeichnen();
+}
+const statusDaten = (r, st) => ({
+  ...(st === "zurueck" && r.status !== "zurueck" ? { zurueckAm: heute() } : {}),
+  ...(st === "gutschrift" && r.status !== "gutschrift" ? { gutschriftAm: heute() } : {}),
+});
+
+export function retourenVerknuepfen(ziel) {
+  ziel.querySelectorAll("[data-rstatus]").forEach((el) => (el.onclick = async (e) => {
+    e.stopPropagation();
+    const r = store.get(el.dataset.rstatus);
+    const st = RNAECHSTER[r.status] || "zurueck";
+    await store.speichern({ ...r, status: st, ...statusDaten(r, st) });
+    neuZeichnen();
+  }));
+  ziel.querySelectorAll("[data-retour]").forEach((el) => {
+    const auf = () => retourBearbeiten(store.get(el.dataset.retour));
+    el.onclick = auf;
+    el.onkeydown = (e) => { if (e.key === "Enter" && e.target === el) auf(); };
+  });
 }
 
 // ----- Mehrere Materialien auf einmal aus der Preisliste -----
@@ -313,8 +409,15 @@ export function ansichtBestellen(kopf, inhalt) {
     <div class="liste">${zu.map((m) => materialZeile(m, true)).join("") || `<div class="leer klein">Nichts zu bestellen. 👍</div>`}</div>
     <h2>Bestellt – warte auf Lieferung (${be.length})</h2>
     <div class="liste">${be.map((m) => materialZeile(m, true).replace("</b>", `</b>${m.bestelltAm ? ` <small class="leise">seit ${new Date(m.bestelltAm + "T12:00").toLocaleDateString("de-DE")}</small>` : ""}`)).join("") || `<div class="leer klein">Keine offenen Bestellungen.</div>`}</div>
-    <p class="leise klein mitte">Den Status antippen schaltet weiter: Zu bestellen → Bestellt → Vorhanden.</p>`;
+    <p class="leise klein mitte">Den Status antippen schaltet weiter: Zu bestellen → Bestellt → Vorhanden.</p>
+    ${(() => {
+      const rl = retouren((r) => r.status !== "gutschrift" && store.get(r.baustelleId));
+      const ab = rl.filter((r) => r.status === "offen"), gu = rl.filter((r) => r.status === "zurueck");
+      return (ab.length ? `<h2>↩ Zurückbringen (${ab.length})</h2><div class="liste">${retourenHtml(ab, true)}</div>` : "") +
+        (gu.length ? `<h2>↩ Gutschrift offen (${gu.length})</h2><div class="liste">${retourenHtml(gu, true)}</div>` : "");
+    })()}`;
   verknuepfen(inhalt, null);
+  retourenVerknuepfen(inhalt);
   $("#bestellen-mail")?.addEventListener("click", () => bestellungSenden(zu));
   $("#teilen")?.addEventListener("click", async () => {
     // Nach Lieferant gruppieren (aus Preisliste bzw. Notiz)

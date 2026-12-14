@@ -194,6 +194,12 @@ button.karte { cursor: pointer; }
 .mstatus.bestellt { background: color-mix(in srgb, var(--orange) 20%, transparent); color: var(--orange); }
 .mstatus.vorhanden { background: color-mix(in srgb, var(--gruen) 18%, transparent); color: var(--gruen); }
 h2 .warnbox.klein { font-size: 13px; padding: 6px 10px; margin: 6px 0; }
+/* Retouren zum Lieferanten */
+.eintrag.retour { cursor: pointer; }
+.rstatus { border: 0; cursor: pointer; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px; white-space: nowrap;
+  background: color-mix(in srgb, var(--blau) 16%, transparent); color: var(--blau); }
+.rstatus.zurueck { background: color-mix(in srgb, var(--orange) 20%, transparent); color: var(--orange); }
+.rstatus.gutschrift { background: color-mix(in srgb, var(--gruen) 18%, transparent); color: var(--gruen); }
 .klein-btn { min-height: 34px; padding: 0 12px; font-size: 13px; text-transform: none; letter-spacing: 0; color: var(--text); }
 h2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .leer.klein { padding: 16px; font-size: 14px; }
@@ -589,3 +595,45 @@ details.gruppe[open] summary b::before { transform: rotate(90deg); }
   .beleg-panel { left: 770px; }
 }
 @media print { .beleg-panel { display: none !important; } body.mit-beleg main { margin: 0; } }
+
+/* Suche auch im Steckbrief */
+.such-hinweis { margin: 0 4px 10px; }
+.such-treffer { font-size: 13.5px; color: var(--blau); margin-top: 3px; overflow-wrap: anywhere; }
+
+/* Steckbrief der Baustelle */
+.steckbrief { padding: 12px 14px; }
+.steckbrief > .zeile { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.steckbrief > p { margin: 4px 0 6px; }
+.sb-gruppe { display: grid; grid-template-columns: 92px 1fr; gap: 8px; padding: 8px 0; border-top: 1px solid var(--linie); }
+.sb-titel { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--leise); padding-top: 2px; }
+.sb-eintrag + .sb-eintrag { margin-top: 6px; }
+.sb-eintrag b { font-weight: 600; overflow-wrap: anywhere; }
+.sb-eintrag small { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.sb-eintrag .sb-warn { color: var(--orange); font-weight: 600; }
+.sb-notiz { white-space: pre-wrap; }
+@media (max-width: 420px) { .sb-gruppe { grid-template-columns: 1fr; gap: 2px; } }
+small.unterschrieben { color: var(--gruen); font-weight: 600; font-size: 12px; margin-left: 4px; }
+
+/* Unterschrift am Handy */
+.u-dlg .filter { margin-bottom: 8px; }
+.u-dlg .filter .chip input { display: none; }
+.u-vorschau { margin: 6px 0 10px; font-size: 14px; background: var(--bg); border-radius: 10px; padding: 8px 12px; }
+.u-vorschau summary { cursor: pointer; font-weight: 600; }
+.u-vorschau ul { margin: 6px 0; padding-left: 18px; max-height: 160px; overflow: auto; }
+.u-vorschau p { margin: 6px 0; }
+.u-vorschau .warn { color: var(--orange); font-weight: 600; }
+.u-flaeche { position: relative; margin-top: 8px; }
+.u-flaeche canvas { display: block; width: 100%; height: 190px; background: #fff; border: 1.5px dashed #9aa093; border-radius: 12px; touch-action: none; cursor: crosshair; }
+.u-hinweis { position: absolute; left: 14px; bottom: 34px; right: 14px; border-top: 1px solid #c9cdc4; padding-top: 3px; font-size: 12px; color: #8a8f84; pointer-events: none; }
+.u-flaeche [data-leeren] { position: absolute; right: 8px; top: 8px; }
+.u-ende { flex-wrap: wrap; }
+/* Das unterschriebene Dokument (auch im PDF) */
+.u-dok .u-firma { text-align: right; font-size: 13px; margin-bottom: 14px; }
+.u-dok .u-firma b { font-size: 16px; }
+.u-dok .u-satz { margin: 22px 0 8px; font-weight: 600; }
+.u-dok .u-maengel { white-space: pre-wrap; }
+.u-unterschrift { display: flex; justify-content: flex-end; margin-top: 10px; break-inside: avoid; }
+.u-feld { width: 300px; max-width: 100%; text-align: center; }
+.u-feld img { display: block; width: 100%; height: 90px; object-fit: contain; }
+.u-linie { border-top: 1px solid #111; padding-top: 3px; font-weight: 600; }
+.u-feld small { display: block; color: #555; font-size: 12px; margin-top: 2px; }

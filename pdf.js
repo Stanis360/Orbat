@@ -58,7 +58,8 @@ function drucken(htmlDatei, pdfDatei, profil) {
     ];
     execFile(browser(), args, { timeout: 90000, windowsHide: true }, (err) => {
       if (fs.existsSync(pdfDatei) && fs.statSync(pdfDatei).size > 500) return ok();
-      fehler(new Error("Das PDF konnte nicht erzeugt werden" + (err ? ": " + err.message.split("\n")[0] : "")));
+      // Ohne die lange Befehlszeile – die sagt in der App niemandem etwas
+      fehler(new Error("Das PDF konnte nicht erzeugt werden" + (!err ? "" : err.killed ? " (Zeitüberschreitung)" : err.code != null ? ` (Browser-Fehler ${err.code})` : ": " + err.message.split("\n")[0])));
     });
   });
 }

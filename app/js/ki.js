@@ -624,7 +624,7 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
             <input name="einheit" value="${esc(p.einheit || "Stk")}" placeholder="Einh." title="Einheit">
             <input name="ek" inputmode="decimal" value="" placeholder="Einkauf" title="Einkauf € je Einheit">
             <input name="vk" inputmode="decimal" value="" placeholder="Kunde" title="Kundenpreis € je Einheit">
-            <small class="ki-quelle ${p.artikel ? "gut" : ""}">${p.artikel ? "aus deiner Preisliste" : ""}${p.artikelnummer ? `${p.artikel ? " · " : ""}Nr. ${esc(p.artikelnummer)}` : ""}${p.rabatt_prozent ? ` · −${fmt(p.rabatt_prozent)} %` : ""}${p.liste != null && p.liste !== p.dokPreis ? ` · Liste ${preisFeld(p.liste)}` : ""}</small>
+            <small class="ki-quelle ${p.artikel ? "gut" : ""}">${p.artikel ? "aus deiner Preisliste" : ""}${p.artikelnummer ? `${p.artikel ? " · " : ""}Nr. ${esc(p.artikelnummer)}` : ""}${p.rabatt_prozent ? ` · −${fmt(p.rabatt_prozent)} %` : ""}${p.liste != null && p.liste !== p.dokPreis ? ` · Liste ${preisFeld(p.liste)}` : ""}${p.charge ? ` · Charge ${esc(p.charge)}` : ""}${p.kaliber ? ` · Kal. ${esc(p.kaliber)}` : ""}</small>
             ${p.m ? `<span class="ki-bezug">Schon auf der Baustelle: ${fmt(zahl(p.m.menge) || 0)} ${esc(p.m.einheit || "")}, ${esc(statusName(mStatus(p.m)))} →
               <select name="aktion" aria-label="Was tun?">
                 <option value="status" ${p.aktion === "status" ? "selected" : ""}>${mitPreisart ? "dort die Preise übernehmen" : "dort nur den Status ändern"}</option>
@@ -704,6 +704,14 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
       }
     }
     if (!alt.artnr && x.p.artikelnummer) neu.artnr = x.p.artikelnummer;
+    // Charge/Kaliber für den Steckbrief; eine andere Charge als bisher heißt: Farbton kann abweichen
+    for (const [f, name] of [["charge", "Charge"], ["kaliber", "Kaliber"]]) {
+      const wert = String(x.p[f] || "").trim();
+      const bisher = String(alt[f] || "").split(",").map((t) => t.trim()).filter(Boolean);
+      if (!wert || bisher.some((t) => t.toLowerCase() === wert.toLowerCase())) continue;
+      neu[f] = [...bisher, wert].join(", ");
+      txt.push(bisher.length ? `⚠ andere ${name} als bisher (${bisher.join(", ")})` : `${name} ${wert} wird gemerkt`);
+    }
     return { neu, txt };
   };
   const wesentlich = (neu) => Object.keys(neu).some((k) => !["artnr", "vkQuelle", "belegMenge"].includes(k));
@@ -734,7 +742,7 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
     form.querySelectorAll("[data-statusname]").forEach((el) => (el.textContent = st));
     $("[data-info]", form).textContent = (r.length ? `${r.length} neu · Einkauf ${euro(ek)} · Kunde ${euro(vk)}` : "Nichts Neues angehakt") +
       (um.length ? ` · bei ${um.length} schon eingetragenen: ${[...new Set(um.flatMap((x) => Object.keys(aenderung(x, form.status.value).neu)))]
-        .map((k) => ({ status: `Status „${st}“`, preis: "Einkauf", vk: "Kundenpreis", menge: "Menge", listenpreis: "Listenpreis", rabattpreis: "Rabattpreis" })[k]).filter(Boolean).join(", ")}` : "") +
+        .map((k) => ({ status: `Status „${st}“`, preis: "Einkauf", vk: "Kundenpreis", menge: "Menge", listenpreis: "Listenpreis", rabattpreis: "Rabattpreis", charge: "Charge", kaliber: "Kaliber" })[k]).filter(Boolean).join(", ")}` : "") +
       (ra.length ? ` · dazu Arbeit ${euro(ab.summe(ra))}` : "");
     form.querySelector("[data-nur-einzeln]").hidden = form.modus.value !== "einzeln";
     form.querySelector("[data-nur-netto]").hidden = art !== "netto";
@@ -883,7 +891,8 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
           typ: "material", baustelleId: b.id, art: "material", artikelId, bezeichnung: x.name, menge: feldZahl(x.menge, 3), einheit: x.einheit,
           preis: preisFeld(x.ek), vk: preisFeld(x.vk), notiz, ...(mengeMit ? { belegMenge: feldZahl(x.menge, 3) } : {}),
           ...(x.p.r.liste != null ? { listenpreis: preisFeld(x.p.r.liste) } : {}), ...(x.p.r.rabatt != null ? { rabattpreis: preisFeld(x.p.r.rabatt) } : {}),
-          ...(x.p.artikelnummer ? { artnr: x.p.artikelnummer } : {}), ...(x.p.r.vkQ ? { vkQuelle: x.p.r.vkQ } : {}), ...extra,
+          ...(x.p.artikelnummer ? { artnr: x.p.artikelnummer } : {}), ...(x.p.r.vkQ ? { vkQuelle: x.p.r.vkQ } : {}),
+          ...(x.p.charge ? { charge: String(x.p.charge).trim() } : {}), ...(x.p.kaliber ? { kaliber: String(x.p.kaliber).trim() } : {}), ...extra,
         });
       }
     }
