@@ -110,15 +110,15 @@ function arbeitBlock(b, vorschlaege, { tipp, leer, ohneListe, zusatz = "" }) {
   // Was schon auf der Baustelle steht, nicht vorab anhaken (sonst doppelt verrechnet)
   const schon = new Map();
   for (const m of store.von("material", b.id)) if (m.artikelId) schon.set(m.artikelId, (schon.get(m.artikelId) || 0) + (zahl(m.menge) || 0));
-  const optionen = (id) => `<option value="">– Arbeit wählen –</option>` +
+  const optionen = (id, titel) => `<option value="">– ${titel ? esc(titel) + ": " : ""}Arbeit wählen –</option>` +
     liste.map((a) => `<option value="${a.id}" ${a.id === id ? "selected" : ""}>${esc(a.name)}${a.einheit ? ` (${esc(a.einheit)})` : ""}</option>`).join("");
   const zeile = (x = {}) => {
     const a = x.artikel;
     const an = a ? x.menge > 0 && !schon.has(a.id) : !x.auto;
     return `
-          <div class="ki-zeile" data-arbeit ${x.auto ? `data-auto="${x.auto}"` : ""} data-grund="${esc(x.grund || "")}">
+          <div class="ki-zeile" data-arbeit ${x.auto ? `data-auto="${x.auto}"` : ""} ${x.zusatz ? `data-zusatz="${esc(x.zusatz)}"` : ""} data-grund="${esc(x.grund || "")}">
             <input type="checkbox" name="aan" ${an ? "checked" : ""} aria-label="übernehmen">
-            <select name="aid" aria-label="Arbeit">${optionen(a?.id)}</select>
+            <select name="aid" aria-label="Arbeit">${optionen(a?.id, x.titel)}</select>
             <input name="amenge" inputmode="decimal" value="${feldZahl(x.menge, 3)}" placeholder="Menge" title="Menge">
             <span class="ki-einheit" data-einheit>${esc(a?.einheit || "")}</span>
             <input name="avk" inputmode="decimal" value="${preisFeld(zahl(a?.vk))}" placeholder="Kunde" title="Kundenpreis € je Einheit">
@@ -131,7 +131,7 @@ function arbeitBlock(b, vorschlaege, { tipp, leer, ohneListe, zusatz = "" }) {
     const da = a ? schon.get(a.id) : null;
     const fehlt = a && !(menge > 0) && !z.dataset.auto, ohne = !a && z.dataset.auto;
     const el = z.querySelector("[data-hinweis]");
-    el.textContent = [z.dataset.grund, fehlt && "Menge bitte eintragen", ohne && "passende Arbeit aus deiner Preisliste wählen",
+    el.textContent = [z.dataset.grund, fehlt && "Menge bitte eintragen", ohne && "Arbeit oben auswählen (z.B. zum Fliesenformat)",
       da != null && `schon eingetragen: ${fmt(da)} ${a.einheit || ""}`.trim()].filter(Boolean).join(" · ");
     el.classList.toggle("unsicher", !!(fehlt || ohne || da != null));
   };
@@ -205,6 +205,7 @@ function arbeitBlock(b, vorschlaege, { tipp, leer, ohneListe, zusatz = "" }) {
       artikel: store.get(z.querySelector("[name=aid]").value) || null,
       menge: zahl(z.querySelector("[name=amenge]").value),
       vk: zahl(z.querySelector("[name=avk]").value),
+      zusatz: z.dataset.zusatz || "",
     })).filter((x) => x.an && x.artikel),
 
     summe: (rows) => rows.reduce((s, x) => s + (x.menge || 0) * (x.vk || 0), 0),
@@ -221,7 +222,9 @@ function arbeitBlock(b, vorschlaege, { tipp, leer, ohneListe, zusatz = "" }) {
     async speichern(rows, notiz) {
       for (const x of rows) {
         await store.speichern({
-          typ: "material", baustelleId: b.id, art: "arbeit", artikelId: x.artikel.id, bezeichnung: x.artikel.name,
+          typ: "material", baustelleId: b.id, art: "arbeit", artikelId: x.artikel.id,
+          // z.B. „Fliesen 30 × 60 cm – Wand“, damit Boden und Wand im Angebot auseinanderzuhalten sind
+          bezeichnung: x.artikel.name + (x.zusatz && !x.artikel.name.toLowerCase().includes(x.zusatz.toLowerCase()) ? ` – ${x.zusatz}` : ""),
           menge: feldZahl(x.menge, 3), einheit: x.artikel.einheit || "Stk", preis: x.artikel.ek || "", vk: preisFeld(x.vk),
           status: "vorhanden", datum: heute(), notiz,
         });
@@ -247,19 +250,28 @@ export async function planAuslesen(b) {
 // Am Raumnamen erkennen, falls die KI es nicht sagt (z.B. bei älteren Vorschlägen)
 const SANITAER = /bad|wc|dusch|bagno|doccia|toilet|wasch|lavand|sauna|wellness/i;
 const NASS = /bad|dusch|bagno|doccia|wasch|lavand|sauna|wellness/i;
+const TUER = 0.9; // übliche Türbreite: dort kein Sockel, kein Silikon, kein Hochzug
+const WANDART = [["fliesen", "Fliesen + Silikon"], ["sockel", "Sockel"], ["", "nichts"]];
 
 function planVorschau(b, erg, { fertig } = {}) {
   const quelle = { beschriftet: ["im Plan", "gut"], berechnet: ["berechnet", "mittel"], geschaetzt: ["geschätzt", "unsicher"] };
-  // Silikon und Abdichtung für die Nassräume gleich mit ausrechnen (Arbeit aus der Preisliste)
+  // Arbeit gleich mit ausrechnen: Verlegen (Boden/Wand), Sockel, Silikon, Abdichtung
   const liste = preisArbeiten();
-  const finde = (re, einheit) => liste.find((a) => re.test(a.name) && einheit.test(a.einheit || "")) || liste.find((a) => re.test(a.name)) || null;
+  const finde = (re, einheit, ohne) => {
+    const l = liste.filter((a) => re.test(a.name) && !(ohne && ohne.test(a.name)));
+    return l.find((a) => einheit.test(a.einheit || "")) || l[0] || null;
+  };
+  const M2 = /m²|m2|qm/i, LFM = /^(lfm|lm|m)$/i;
   const ab = arbeitBlock(b, [
-    { auto: "silikon", artikel: finde(/silikon/i, /^(lfm|lm|m)$/i) },
-    { auto: "abdichtung", artikel: finde(/abdicht/i, /m²|m2|qm/i) },
+    { auto: "boden", zusatz: "Boden", titel: "Boden verlegen", artikel: finde(/boden.*(fliese|verleg)|verleg.*boden/i, M2) },
+    { auto: "wand", zusatz: "Wand", titel: "Wand verlegen", artikel: finde(/wand.*(fliese|verleg)|verleg.*wand/i, M2, /abdicht/i) },
+    { auto: "sockel", titel: "Sockel", artikel: finde(/sockel/i, LFM, /stufe/i) },
+    { auto: "silikon", titel: "Silikon", artikel: finde(/silikon/i, LFM) },
+    { auto: "abdichtung", titel: "Abdichtung", artikel: finde(/abdicht/i, M2) },
   ], {
-    tipp: "Gerechnet für die Räume mit Haken bei „Silikon“ bzw. „Abdichtung“: Silikon = Umfang + Innenecken × Höhe, Abdichtung = Boden + Umfang × Hochzug + Duschwände. Rechnet mit, wenn du oben etwas änderst.",
+    tipp: "Rechnet mit, wenn du oben etwas änderst. Fürs Verlegen (Boden/Wand) bitte die Arbeit zum Fliesenformat wählen. Türen (je 0,9 m) sind bei Sockel, Silikon und Hochzug abgezogen.",
     leer: "",
-    ohneListe: "Tipp: Stehen in deiner Preisliste „Silikonfugen“ (lfm) und „Abdichtung“ (m²) als Arbeit, rechnet die App sie hier für Bad, WC und Dusche gleich mit aus.",
+    ohneListe: "Tipp: Stehen deine Arbeiten in der Preisliste (z.B. „Sockel verlegen“, „Silikonfugen“, „Abdichtung“, Art = Arbeit), rechnet die App sie hier gleich mit aus.",
     zusatz: `<div class="ki-optionen">
           <label class="feld halb"><span>Abdichtung hochziehen (m)</span><input name="hochzug" inputmode="decimal" value="${esc(store.getMeta("hochzug", "0,15"))}"></label>
           <label class="feld halb"><span>Duschwände abdichten bis (m)</span><input name="duschHoehe" inputmode="decimal" value="${esc(store.getMeta("duschHoehe", "2,00"))}"></label>
@@ -272,25 +284,32 @@ function planVorschau(b, erg, { fertig } = {}) {
       ${erg.hinweise ? `<p class="hinweisbox klein">${esc(erg.hinweise)}</p>` : ""}
       <div class="ki-optionen">
         <label class="feld check"><input type="checkbox" name="boden" checked><span>Boden (m²)</span></label>
-        <label class="feld check"><input type="checkbox" name="wand" checked><span>Wände (Umfang × Höhe)</span></label>
+        <label class="feld check"><input type="checkbox" name="wand" checked><span>Wände (Räume mit Wandfliesen)</span></label>
         <label class="feld check"><input type="checkbox" name="umfangAn" checked><span>Umfang (lfm, für Sockel/Silikon)</span></label>
         <label class="feld halb"><span>Raumhöhe, wenn nicht im Plan (m)</span><input name="hoeheStd" inputmode="decimal" value="2,50"></label>
+        <label class="feld halb"><span>Wandfliesen bis (m, leer = raumhoch)</span><input name="wandStd" inputmode="decimal" value="${esc(store.getMeta("wandHoehe", "1,20"))}" placeholder="raumhoch"></label>
+        <label class="feld halb"><span>In der Dusche bis (m, leer = raumhoch)</span><input name="duscheStd" inputmode="decimal" value="${esc(store.getMeta("duschFliesen", ""))}" placeholder="raumhoch"></label>
       </div>
       <div class="ki-tabelle">
-        <div class="ki-zeile ki-kopf"><span></span><span>Raum</span><span>Boden m²</span><span>Umfang m</span><span>Höhe m</span></div>
-        ${erg.raeume.map((r, i) => `
+        <div class="ki-zeile ki-kopf"><span></span><span>Raum</span><span>Boden m²</span><span>Umfang m</span><span>Raumh. m</span></div>
+        ${erg.raeume.map((r, i) => {
+          const wandArt = r.sanitaerraum ?? SANITAER.test(r.name || "") ? "fliesen" : "sockel";
+          return `
           <div class="ki-zeile" data-i="${i}">
             <input type="checkbox" name="an" checked aria-label="übernehmen">
             <input name="name" value="${esc(r.name)}">
             <input name="flaeche" inputmode="decimal" value="${feldZahl(r.flaeche_m2 ?? (r.laenge_m && r.breite_m ? r.laenge_m * r.breite_m : null))}">
             <input name="umfang" inputmode="decimal" value="${feldZahl(r.umfang_m ?? (r.laenge_m && r.breite_m ? 2 * (r.laenge_m + r.breite_m) : null))}">
-            <input name="hoehe" inputmode="decimal" value="${feldZahl(r.hoehe_m)}" placeholder="Std.">
-            <small class="ki-quelle ${(quelle[r.quelle] || quelle.geschaetzt)[1]}">${(quelle[r.quelle] || quelle.geschaetzt)[0]}${r.hinweis ? " – " + esc(r.hinweis) : ""}${r.dusche_m ? ` · Dusche an ${feldZahl(r.dusche_m)} m Wand` : ""}</small>
-            ${liste.length ? `<span class="ki-nass">
-              <label><input type="checkbox" name="sil" ${r.sanitaerraum ?? SANITAER.test(r.name || "") ? "checked" : ""}><span>Silikon</span></label>
-              <label><input type="checkbox" name="abd" ${r.nassraum ?? NASS.test(r.name || "") ? "checked" : ""}><span>💧 Abdichtung</span></label>
-            </span>` : ""}
-          </div>`).join("")}
+            <input name="hoehe" inputmode="decimal" value="${feldZahl(r.hoehe_m)}" placeholder="Std." title="Raumhöhe">
+            <small class="ki-quelle ${(quelle[r.quelle] || quelle.geschaetzt)[1]}">${(quelle[r.quelle] || quelle.geschaetzt)[0]}${r.hinweis ? " – " + esc(r.hinweis) : ""}${r.tueren ? ` · ${r.tueren} ${r.tueren === 1 ? "Tür" : "Türen"}` : ""}</small>
+            <span class="ki-nass">
+              <label>Wand <select name="wandArt">${WANDART.map(([k, l]) => `<option value="${k}" ${k === wandArt ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+              <label data-nur-fliesen>bis <input name="wandHoehe" inputmode="decimal" title="Wandfliesen bis (m), leer = wie oben"> m</label>
+              <label data-nur-fliesen>Duschwände <input name="dusche" inputmode="decimal" value="${feldZahl(r.dusche_m)}" placeholder="–" title="Länge der Wände an der Dusche (m)"> m</label>
+              ${liste.length ? `<label><input type="checkbox" name="abd" ${r.nassraum ?? NASS.test(r.name || "") ? "checked" : ""}><span>💧 Abdichtung</span></label>` : ""}
+            </span>
+          </div>`;
+        }).join("")}
       </div>
       ${ab.html}
       <p class="dlg-info" data-info></p>
@@ -301,46 +320,69 @@ function planVorschau(b, erg, { fertig } = {}) {
     </form>`;
   const form = $("form", dialog);
   const zeilen = () => [...form.querySelectorAll(".ki-zeile[data-i]")];
-  const lesen = (z) => ({
-    an: z.querySelector("[name=an]").checked,
-    name: z.querySelector("[name=name]").value.trim() || "Raum",
-    flaeche: zahl(z.querySelector("[name=flaeche]").value),
-    umfang: zahl(z.querySelector("[name=umfang]").value),
-    hoehe: zahl(z.querySelector("[name=hoehe]").value) ?? zahl(form.hoeheStd.value),
-    sil: !!z.querySelector("[name=sil]")?.checked,
-    abd: !!z.querySelector("[name=abd]")?.checked,
-    ecken: erg.raeume[z.dataset.i].innenecken,
-    dusche: erg.raeume[z.dataset.i].dusche_m,
-  });
-  const r1 = (n) => Math.round(n * 10) / 10;
-  // Silikon (lfm) und Abdichtung (m²) aus den angehakten Räumen
+  const r2m = (n) => Math.round(n * 100) / 100;
+  const lesen = (z) => {
+    const r = erg.raeume[z.dataset.i];
+    const hoehe = zahl(z.querySelector("[name=hoehe]").value) ?? zahl(form.hoeheStd.value);
+    const wandArt = z.querySelector("[name=wandArt]").value;
+    const fliesen = wandArt === "fliesen";
+    const bis = (h) => (h != null && hoehe != null ? Math.min(h, hoehe) : h ?? hoehe);
+    const umfang = zahl(z.querySelector("[name=umfang]").value);
+    const dusche = fliesen ? Math.min(zahl(z.querySelector("[name=dusche]").value) || 0, umfang || 0) : 0;
+    return {
+      an: z.querySelector("[name=an]").checked,
+      name: z.querySelector("[name=name]").value.trim() || "Raum",
+      flaeche: zahl(z.querySelector("[name=flaeche]").value),
+      umfang, hoehe, wandArt, fliesen, dusche,
+      hA: bis(zahl(z.querySelector("[name=wandHoehe]").value) ?? zahl(form.wandStd.value)), // Wandfliesen außerhalb der Dusche
+      hD: bis(zahl(form.duscheStd.value)), // in der Dusche
+      tueren: r.tueren || 0,
+      ecken: r.innenecken ?? 4,
+      abd: !!z.querySelector("[name=abd]")?.checked,
+    };
+  };
+  // Länge Boden–Wand ohne Türen (für Sockel, Silikon, Hochzug)
+  const fuge = (x) => Math.max(0, (x.umfang || 0) - x.tueren * TUER);
+  const minusTueren = (x) => (x.tueren ? ` − ${x.tueren} ${x.tueren === 1 ? "Tür" : "Türen"} × ${fmt(TUER)}` : "");
+  const wandFlaeche = (x) => (x.fliesen && x.umfang && x.hA ? (x.umfang - x.dusche) * x.hA + x.dusche * (x.hD || x.hA) : 0);
+  const wandText = (x) => (x.dusche ? `${fmt(r2m(x.umfang - x.dusche))} × ${fmt(x.hA)} + Dusche ${fmt(x.dusche)} × ${fmt(x.hD || x.hA)}` : `${fmt(x.umfang)} × ${fmt(x.hA)}`);
+
+  // Anzeige je Raum (Felder nur bei Wandfliesen) und alle Mengen neu rechnen
   const rechnen = () => {
+    for (const z of zeilen()) {
+      const fl = z.querySelector("[name=wandArt]").value === "fliesen";
+      z.querySelectorAll("[data-nur-fliesen]").forEach((el) => (el.hidden = !fl));
+      z.querySelector("[name=wandHoehe]").placeholder = form.wandStd.value.trim() || "raumhoch";
+    }
     if (!form.hochzug) return;
-    const hz = zahl(form.hochzug.value) ?? 0, dh = zahl(form.duschHoehe.value) ?? 0, waende = form.wand.checked;
+    const hz = zahl(form.hochzug.value) ?? 0, dh = zahl(form.duschHoehe.value) ?? 0;
     const raeume = zeilen().map(lesen).filter((x) => x.an);
-    const sil = raeume.filter((x) => x.sil), abd = raeume.filter((x) => x.abd);
-    const silikon = sil.map((x) => {
-      const u = x.umfang || 0, ecken = waende && x.hoehe ? x.ecken ?? 4 : 0;
-      const m = u + ecken * (x.hoehe || 0);
-      return { m, text: `${x.name} ${fmt(r1(m))} m (Umfang ${fmt(u)}${ecken ? ` + ${ecken} Ecken × ${fmt(x.hoehe)}` : ""})` };
-    });
-    const abdichtung = abd.map((x) => {
-      const u = x.umfang || 0, f = x.flaeche || 0;
-      const du = waende && x.dusche ? x.dusche * Math.max(0, dh - hz) : 0;
-      const m = f + u * hz + du;
-      return { m, text: `${x.name} ${fmt(r1(m))} m² (Boden ${fmt(f)} + Hochzug ${fmt(r1(u * hz))}${du ? ` + Dusche ${fmt(r1(du))}` : ""})` };
-    });
-    const summe = (l) => r1(l.reduce((s, x) => s + x.m, 0));
-    ab.setzen(form, "silikon", summe(silikon), silikon.length ? silikon.map((x) => x.text).join(" · ") : "Kein Raum mit „Silikon“ angehakt");
-    ab.setzen(form, "abdichtung", summe(abdichtung), abdichtung.length ? abdichtung.map((x) => x.text).join(" · ") : "Kein Raum mit „Abdichtung“ angehakt");
+    const posten = (liste, menge, text) => liste.map((x) => ({ m: menge(x), text: `${x.name} ${text(x)}` }));
+    const setzen = (auto, titel, l, leer) => ab.setzen(form, auto, r2m(l.reduce((s, x) => s + x.m, 0)),
+      l.length ? `${titel}: ${l.map((x) => x.text).join(" · ")}` : `${titel}: ${leer}`);
+
+    setzen("boden", "Boden", posten(raeume.filter((x) => x.flaeche), (x) => x.flaeche, (x) => `${fmt(x.flaeche)} m²`), "keine Bodenfläche");
+    setzen("wand", "Wandfliesen", posten(raeume.filter((x) => wandFlaeche(x)), wandFlaeche,
+      (x) => `${wandText(x)} = ${fmt(r2m(wandFlaeche(x)))} m²`), "kein Raum mit „Wand: Fliesen“");
+    setzen("sockel", "Sockel", posten(raeume.filter((x) => x.wandArt === "sockel"), fuge,
+      (x) => (x.tueren ? `${fmt(x.umfang || 0)}${minusTueren(x)} = ` : "") + `${fmt(r2m(fuge(x)))} m`), "kein Raum mit „Wand: Sockel“");
+    const silikon = (x) => fuge(x) + (x.hA ? (x.dusche ? (x.ecken - 1) * x.hA + (x.hD || x.hA) : x.ecken * x.hA) : 0);
+    setzen("silikon", "Silikon", posten(raeume.filter((x) => x.fliesen), silikon,
+      (x) => `${fmt(x.umfang || 0)}${minusTueren(x)}${x.hA ? (x.dusche ? ` + ${x.ecken - 1} Ecken × ${fmt(x.hA)} + Duschecke ${fmt(x.hD || x.hA)}` : ` + ${x.ecken} Ecken × ${fmt(x.hA)}`) : ""} = ${fmt(r2m(silikon(x)))} m`),
+      "kein Raum mit „Wand: Fliesen“");
+    const duschAbd = (x) => (x.fliesen && x.dusche ? x.dusche * Math.max(0, dh - hz) : 0);
+    const abdichtung = (x) => (x.flaeche || 0) + fuge(x) * hz + duschAbd(x);
+    setzen("abdichtung", "Abdichtung", posten(raeume.filter((x) => x.abd), abdichtung,
+      (x) => `${fmt(x.flaeche || 0)} + ${fmt(r2m(fuge(x)))} × ${fmt(hz)}${duschAbd(x) ? ` + Dusche ${fmt(x.dusche)} × ${fmt(r2m(dh - hz))}` : ""} = ${fmt(r2m(abdichtung(x)))} m²`),
+      "kein Raum mit „💧 Abdichtung“");
   };
   const info = () => {
     const r = zeilen().map(lesen).filter((x) => x.an);
     const boden = r.reduce((s, x) => s + (x.flaeche || 0), 0);
-    const wand = r.reduce((s, x) => s + (x.umfang && x.hoehe ? x.umfang * x.hoehe : 0), 0);
+    const wand = r.reduce((s, x) => s + wandFlaeche(x), 0);
     const um = r.reduce((s, x) => s + (x.umfang || 0), 0);
     const ra = ab.gewaehlt(form);
-    $("[data-info]", form).textContent = `${r.length} Räume · Boden ${fmt(boden)} m² · Wände ${fmt(wand)} m² · Umfang ${fmt(um)} m` +
+    $("[data-info]", form).textContent = `${r.length} Räume · Boden ${fmt(boden)} m² · Wandfliesen ${fmt(wand)} m² · Umfang ${fmt(um)} m` +
       (ra.length ? ` · dazu Arbeit ${euro(ab.summe(ra))}` : "");
   };
   ab.verknuepfen(form, info);
@@ -361,10 +403,22 @@ function planVorschau(b, erg, { fertig } = {}) {
       if (!x.an) continue;
       const basis = { typ: "mass", baustelleId: b.id, bereich: x.name, anzahl: "1", notiz };
       if (form.boden.checked && x.flaeche) await store.speichern({ ...basis, bezeichnung: "Boden", flaeche: feldZahl(x.flaeche) });
-      if (form.wand.checked && x.umfang && x.hoehe) await store.speichern({ ...basis, bezeichnung: "Wände", laenge: feldZahl(x.umfang), hoehe: feldZahl(x.hoehe) });
-      if (form.umfangAn.checked && x.umfang) await store.speichern({ ...basis, bezeichnung: "Umfang (Sockel/Silikon)", laenge: feldZahl(x.umfang) });
+      if (form.wand.checked && x.fliesen && x.umfang && x.hA) {
+        // Außerhalb der Dusche und in der Dusche getrennt, wenn verschieden hoch
+        if (x.dusche && x.hD && x.hD !== x.hA) {
+          if (x.umfang - x.dusche > 0) await store.speichern({ ...basis, bezeichnung: "Wände", laenge: feldZahl(x.umfang - x.dusche), hoehe: feldZahl(x.hA) });
+          await store.speichern({ ...basis, bezeichnung: "Wände Dusche", laenge: feldZahl(x.dusche), hoehe: feldZahl(x.hD) });
+        } else {
+          await store.speichern({ ...basis, bezeichnung: "Wände", laenge: feldZahl(x.umfang), hoehe: feldZahl(x.hA) });
+        }
+      }
+      if (form.umfangAn.checked && x.umfang) {
+        await store.speichern({ ...basis, bezeichnung: { fliesen: "Umfang (Silikon)", sockel: "Umfang (Sockel)" }[x.wandArt] || "Umfang", laenge: feldZahl(x.umfang) });
+      }
     }
     await ab.speichern(ra, notiz);
+    store.setMeta("wandHoehe", form.wandStd.value.trim());
+    store.setMeta("duschFliesen", form.duscheStd.value.trim());
     if (form.hochzug) { store.setMeta("hochzug", form.hochzug.value); store.setMeta("duschHoehe", form.duschHoehe.value); }
     dialog.close();
     await fertig?.();

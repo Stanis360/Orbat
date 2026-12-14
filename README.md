@@ -53,11 +53,15 @@ In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung ·
 
   Dateien, die man am PC in einen Baustellen-Ordner legt, erscheinen in der App unter „Anhänge“. Benennt man eine Baustelle um, wandert der Ordner mit. Es wird nie etwas gelöscht: Was man in der App löscht, kommt nach **_Gelöscht**.
 - **KI-Assistent** (optional, braucht einen eigenen Anthropic-API-Schlüssel):
-  - **📐 Plan auslesen** (Reiter Maße): Foto oder PDF eines Grundrisses hochladen. Die KI liest je Raum **Bodenfläche, Umfang** und, wenn vorhanden, die **Raumhöhe** aus. Daraus werden die Maße **Boden**, **Wände** (Umfang × Höhe) und **Umfang** (für Sockel/Silikon).
-    Dazu rechnet die App gleich **Silikon** (lfm) und **Abdichtung** (m²) aus und trägt sie als Arbeit aus deiner Preisliste ein (z.B. „Silikonfugen“, „Abdichtung“):
-    - **Silikon** = Umfang + Innenecken × Höhe, für die Räume mit Haken bei „Silikon“ (vorab: Bad, WC, Dusche …).
-    - **Abdichtung** = Boden + Umfang × Hochzug (vorgegeben 0,15 m) + Duschwände bis 2,00 m Höhe, für die Räume mit Haken bei „💧 Abdichtung“ (vorab: Bad, Dusche – ein reines WC nicht). Die Dusche erkennt die KI im Plan.
-    - Hochzug und Duschhöhe kannst du im Fenster ändern, die App merkt sich deine Werte. Alles rechnet sofort neu, wenn du Räume, Maße oder Haken änderst; eine Menge, die du von Hand eingibst, bleibt stehen.
+  - **📐 Plan auslesen** (Reiter Maße): Foto oder PDF eines Grundrisses hochladen. Die KI liest je Raum **Bodenfläche, Umfang** und, wenn vorhanden, die **Raumhöhe** aus. Daraus werden die Maße **Boden**, **Wände** (in den Räumen mit Wandfliesen) und **Umfang** (für Sockel/Silikon).
+    Je Raum stellst du ein: **Wand** = „Fliesen + Silikon“ (vorab bei Bad, WC, Dusche), „Sockel“ (vorab bei allen anderen Räumen) oder „nichts“, wie hoch gefliest wird und ob **💧 Abdichtung** dazukommt (vorab bei Bad und Dusche, nicht beim reinen WC).
+    - **Wandfliesen bis**: oben für alle Räume (vorgegeben 1,20 m, leer = raumhoch), je Raum änderbar. **In der Dusche bis**: vorgegeben raumhoch. Die Länge der Duschwände erkennt die KI im Plan, du kannst sie ändern. Die Wände werden dann getrennt als „Wände“ und „Wände Dusche“ eingetragen.
+    - Dazu rechnet die App die **Arbeit** aus und trägt sie aus deiner Preisliste ein:
+      **Boden verlegen** und **Wand verlegen** (m², die Arbeit zum Fliesenformat wählst du aus),
+      **Sockel** = Umfang − Türen (je 0,9 m),
+      **Silikon** = Umfang − Türen + Innenecken × Fliesenhöhe (die Duschecke mit der Höhe in der Dusche),
+      **Abdichtung** = Boden + (Umfang − Türen) × Hochzug (0,15 m) + Duschwände bis 2,00 m.
+    - Unter jeder Zeile steht, wie die Zahl zustande kommt. Alles rechnet sofort neu, wenn du etwas änderst; eine Menge, die du von Hand eingibst, bleibt stehen. Die Höhen merkt sich die App.
     - Das gilt auch für Pläne, die per E-Mail kommen.
   - **📄 Lieferanten-Angebot einlesen** (Reiter Material): das PDF oder Foto eines Angebots, z.B. von Innerhofer, hochladen. Die Positionen kommen mit Menge, Einheit und deinem Nettopreis. Gefundene Artikel aus deiner Preisliste bekommen deinen Kundenpreis, alle anderen Einkauf + Aufschlag. Übernehmen lassen sie sich **einzeln** oder als **eine Position „Material laut …“**.
     Darunter schlägt die App die **passende Arbeit aus deiner Preisliste** vor, mit derselben Menge (z.B. 42 m² Bodenfliesen → 42 m² „Verlegen Bodenfliesen“). Abhaken, Menge bei Bedarf ändern (z.B. ohne Verschnitt), fertig – Material und Arbeit stehen dann zusammen im Angebot. Dafür müssen deine Arbeiten in der Preisliste als **Art = Arbeit** angelegt sein. Arbeit, die auf der Baustelle schon eingetragen ist, ist nicht vorab angehakt. Das gilt auch für Angebote, die per E-Mail kommen.

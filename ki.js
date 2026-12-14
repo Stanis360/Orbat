@@ -67,8 +67,9 @@ const PLAN_SCHEMA = {
           nassraum: { type: "boolean" },
           innenecken: zahlOderNull,
           dusche_m: zahlOderNull,
+          tueren: zahlOderNull,
         },
-        required: ["name", "flaeche_m2", "umfang_m", "laenge_m", "breite_m", "hoehe_m", "quelle", "hinweis", "sanitaerraum", "nassraum", "innenecken", "dusche_m"],
+        required: ["name", "flaeche_m2", "umfang_m", "laenge_m", "breite_m", "hoehe_m", "quelle", "hinweis", "sanitaerraum", "nassraum", "innenecken", "dusche_m", "tueren"],
         additionalProperties: false,
       },
     },
@@ -137,6 +138,7 @@ Vorgehen und Regeln:
 - innenecken: Anzahl der Innenecken des Raums (Rechteck = 4, L-Form = 5), null wenn die Form unklar ist.
 - dusche_m: nur wenn im Raum eine Dusche eingezeichnet ist: Länge der Wände, an die die Dusche grenzt, in m
   (z.B. Eckdusche 90 × 120 → 2,1; Nischendusche 90 breit, 120 tief → 0,9 + 1,2 + 1,2 = 3,3). Sonst null.
+- tueren: Anzahl der Türöffnungen des Raums (auch Durchgänge ohne Türblatt, keine Fenster), null wenn unklar.
 - Antworte auf Deutsch, Zahlen als Dezimalzahlen (Punkt), ohne Einheiten im Zahlenfeld.`;
 
 const ANGEBOT_ANWEISUNG = `Du liest Angebote, Lieferscheine und Rechnungen von Baustofflieferanten (z.B. Fliesen, Kleber, Abdichtung) für einen Fliesenleger aus.
