@@ -537,6 +537,35 @@ details.gruppe[open] summary b::before { transform: rotate(90deg); }
 .beleg.aktiv { border-color: var(--akzent); box-shadow: inset 0 0 0 1px var(--akzent); }
 .ki-vorschau h3 + p .btn { margin-left: 6px; vertical-align: middle; }
 .beleg-panel { display: none; }
+
+/* Kontrolle beim Angebot: Preise und Fliesenmenge */
+.kontrolle { padding: 10px 14px; }
+.kontrolle summary { list-style: none; position: relative; padding-right: 24px; }
+.kontrolle summary::-webkit-details-marker { display: none; }
+.kontrolle summary::after { content: "▾"; position: absolute; right: 0; top: 2px; color: var(--leise); }
+.kontrolle[open] summary::after { content: "▴"; }
+.kontrolle summary small { display: block; font-size: 13px; margin-top: 2px; }
+.kontrolle .k-warn { color: var(--orange); font-weight: 600; }
+.kontrolle h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--leise); margin: 14px 0 4px; }
+.k-zeile { padding: 7px 8px; margin: 0 -8px; border-top: 1px solid var(--linie); border-radius: 8px; }
+.k-zeile[data-mat] { cursor: pointer; }
+.k-zeile[data-mat]:hover { background: color-mix(in srgb, var(--linie) 40%, transparent); }
+.k-zeile.auffaellig { background: color-mix(in srgb, var(--orange) 10%, transparent); }
+.k-zeile .zeile { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.k-zeile .zeile b { min-width: 0; overflow-wrap: anywhere; }
+.k-zeile .zeile > span.leise { white-space: nowrap; }
+.k-zeile > small { display: block; font-size: 12.5px; margin-top: 2px; }
+.k-preise { display: flex; flex-wrap: wrap; gap: 2px 14px; font-size: 14px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.k-preise small { color: var(--leise); font-size: 12px; }
+.k-preise .kunde { font-weight: 700; }
+.k-preise .falsch { font-weight: 700; color: var(--rot); }
+.k-hin { font-size: 13.5px; margin-top: 3px; }
+.k-hin.warn { color: var(--orange); font-weight: 600; }
+.k-hin.info { color: var(--leise); }
+.k-hin.gut { color: var(--gruen); font-weight: 600; }
+.zeile .k-hin { margin: 0; text-align: right; }
+.k-hin .btn { margin-left: 6px; min-height: 30px; }
+.k-summe { font-size: 14px; margin: 10px 0 2px; padding-top: 8px; border-top: 1px solid var(--linie); }
 /* Laptop: halb/halb, ab 1200 px bleibt die Seite 760 px breit und das Dokument bekommt den Rest */
 @media (min-width: 900px) {
   body.mit-beleg main { margin-left: 0; max-width: 50vw; }

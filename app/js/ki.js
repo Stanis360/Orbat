@@ -564,13 +564,17 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
     const mEk = p.m ? zahl(p.m.preis) : null, mVk = p.m ? zahl(p.m.vk) : null;
     const aEk = p.artikel ? zahl(p.artikel.ek) : null, aVk = p.artikel ? zahl(p.artikel.vk) : null;
     const r = { ek: art === "netto" ? p.dokPreis ?? mEk ?? aEk : mEk ?? aEk, ekDok: art === "netto" && p.dokPreis != null, vk: null, vkQ: "", vkDok: false, auf: false, bleibt: "" };
-    if (mVk != null && p.m.vkQuelle === "rabatt" && art !== "rabattpreis") Object.assign(r, { vk: mVk, vkQ: "rabatt", bleibt: "Kundenpreis vom Rabattangebot bleibt" });
+    // Kundenpreis vom Rabattangebot oder von Hand gesetzt: bleibt (außer ein neues Rabattangebot kommt)
+    if (mVk != null && (p.m.vkQuelle === "rabatt" || p.m.vkQuelle === "hand") && art !== "rabattpreis") Object.assign(r, { vk: mVk, vkQ: p.m.vkQuelle, bleibt: p.m.vkQuelle === "rabatt" ? "Kundenpreis vom Rabattangebot bleibt" : "dein Kundenpreis (von Hand) bleibt" });
     else if (art !== "netto" && p.dokPreis != null) Object.assign(r, { vk: p.dokPreis, vkQ: art === "rabattpreis" ? "rabatt" : "liste", vkDok: true });
     else if (mVk != null && p.m.vkQuelle === "liste") Object.assign(r, { vk: mVk, vkQ: "liste" });
     else if (aVk != null) r.vk = aVk;
     else if (p.liste != null) Object.assign(r, { vk: p.liste, vkQ: "liste", vkDok: true });
     else if (mVk != null) r.vk = mVk;
     else r.auf = true;
+    // Listen- und Rabattpreis laut Dokument merken (für die Kontrolle beim Angebot)
+    r.liste = art === "listenpreis" ? p.dokPreis : p.liste;
+    r.rabatt = art === "rabattpreis" ? p.dokPreis : null;
     return r;
   };
 
@@ -664,6 +668,8 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
     };
   };
   // Was sich an einem schon eingetragenen Eintrag ändert (Status nur vorwärts; Preise aus dem Dokument oder von Hand)
+  const mengeMit = mitPreisart || erg.dokumentart === "auftragsbestaetigung";
+  const gleichPreis = (a, b) => a != null && b != null && Math.abs(a - b) < 0.005;
   const aenderung = (x, status) => {
     const alt = x.p.m, neu = {}, txt = [];
     const st = weiter(mStatus(alt), status);
@@ -678,16 +684,35 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
       neu.vkQuelle = x.p.r.vkQ || "";
       if (altVk != null) txt.push(`Kunde bisher ${preisFeld(altVk)}`);
     } else if (x.p.r.vkDok && x.vk === altVk && (alt.vkQuelle || "") !== x.p.r.vkQ) neu.vkQuelle = x.p.r.vkQ;
+    // Listen-/Rabattpreis merken, wenn er neu ist (steht er schon als Kundenpreis drin, ist er bekannt)
+    const bekannt = (f, q) => zahl(alt[f]) ?? (alt.vkQuelle === q ? altVk : null);
+    if (x.p.r.liste != null && !gleichPreis(x.p.r.liste, bekannt("listenpreis", "liste"))) {
+      neu.listenpreis = preisFeld(x.p.r.liste);
+      if (x.p.r.bleibt) txt.push(`Listenpreis ${preisFeld(x.p.r.liste)} wird für die Kontrolle gemerkt`);
+    }
+    if (x.p.r.rabatt != null && !gleichPreis(x.p.r.rabatt, bekannt("rabattpreis", "rabatt"))) neu.rabattpreis = preisFeld(x.p.r.rabatt);
+    // Geändertes Angebot / Auftragsbestätigung: neue Menge übernehmen (Lieferschein und Rechnung nicht – Teillieferungen).
+    // Verglichen wird mit der Menge vom letzten Beleg, damit eine von Hand geänderte Menge bleibt, solange der Lieferant nichts ändert.
+    if (mengeMit && x.menge) {
+      const altM = zahl(alt.menge), basis = zahl(alt.belegMenge) ?? altM;
+      if (basis == null || Math.abs(x.menge - basis) > 1e-6) {
+        neu.belegMenge = feldZahl(x.menge, 3);
+        if (altM == null || Math.abs(x.menge - altM) > 1e-6) {
+          neu.menge = feldZahl(x.menge, 3);
+          if (altM != null) txt.push(`Menge bisher ${fmt(altM)} ${alt.einheit || ""}`.trim());
+        }
+      }
+    }
     if (!alt.artnr && x.p.artikelnummer) neu.artnr = x.p.artikelnummer;
     return { neu, txt };
   };
-  const wesentlich = (neu) => Object.keys(neu).some((k) => k !== "artnr" && k !== "vkQuelle");
+  const wesentlich = (neu) => Object.keys(neu).some((k) => !["artnr", "vkQuelle", "belegMenge"].includes(k));
   const sammelPreisAus = () => {
     const art = form.preisart.value;
     const alt = (zahl(art === "netto" ? sammel.preis : sammel.vk) ?? null);
     const altGesamt = alt == null ? null : r2(alt * (zahl(sammel.menge) || 1));
     // Kundenpreis vom Rabattangebot nicht mit dem Listenpreis überschreiben; gleicher Betrag = nichts zu tun
-    return (art === "listenpreis" && sammel.vkQuelle === "rabatt") || altGesamt === preisSumme ? null : { art, altGesamt };
+    return (art === "listenpreis" && (sammel.vkQuelle === "rabatt" || sammel.vkQuelle === "hand")) || altGesamt === preisSumme ? null : { art, altGesamt };
   };
   const info = () => {
     const art = form.preisart.value;
@@ -708,7 +733,8 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
     const st = statusName(form.status.value);
     form.querySelectorAll("[data-statusname]").forEach((el) => (el.textContent = st));
     $("[data-info]", form).textContent = (r.length ? `${r.length} neu · Einkauf ${euro(ek)} · Kunde ${euro(vk)}` : "Nichts Neues angehakt") +
-      (um.length ? (mitPreisart ? ` · ${um.length} schon eingetragene: ${art === "netto" ? "Einkauf" : "Kundenpreis"} übernehmen` : ` · ${um.length} auf „${st}“ gesetzt`) : "") +
+      (um.length ? ` · bei ${um.length} schon eingetragenen: ${[...new Set(um.flatMap((x) => Object.keys(aenderung(x, form.status.value).neu)))]
+        .map((k) => ({ status: `Status „${st}“`, preis: "Einkauf", vk: "Kundenpreis", menge: "Menge", listenpreis: "Listenpreis", rabattpreis: "Rabattpreis" })[k]).filter(Boolean).join(", ")}` : "") +
       (ra.length ? ` · dazu Arbeit ${euro(ab.summe(ra))}` : "");
     form.querySelector("[data-nur-einzeln]").hidden = form.modus.value !== "einzeln";
     form.querySelector("[data-nur-netto]").hidden = art !== "netto";
@@ -834,7 +860,7 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
         if (sammelPreisSetzen) {
           const je = preisFeld(preisSumme / (zahl(alt.menge) || 1));
           if (art === "netto") neu.preis = je;
-          else Object.assign(neu, { vk: je, vkQuelle: art === "rabattpreis" ? "rabatt" : "liste" });
+          else Object.assign(neu, { vk: je, vkQuelle: art === "rabattpreis" ? "rabatt" : "liste", [art === "rabattpreis" ? "rabattpreis" : "listenpreis"]: je });
         }
         await store.speichern(neu);
       }
@@ -844,7 +870,7 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
       await store.speichern({
         typ: "material", baustelleId: b.id, art: "material", bezeichnung: `Material laut ${lieferant}`, menge: "1", einheit: "pauschal",
         preis: preisFeld(ek), vk: preisFeld(vk), notiz: `${notiz} (${r.length} Positionen)`,
-        ...(art !== "netto" ? { vkQuelle: art === "rabattpreis" ? "rabatt" : "liste" } : {}), ...extra,
+        ...(art !== "netto" ? { vkQuelle: art === "rabattpreis" ? "rabatt" : "liste", [art === "rabattpreis" ? "rabattpreis" : "listenpreis"]: preisFeld(vk) } : {}), ...extra,
       });
     } else {
       for (const x of r) {
@@ -855,7 +881,8 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
         }
         await store.speichern({
           typ: "material", baustelleId: b.id, art: "material", artikelId, bezeichnung: x.name, menge: feldZahl(x.menge, 3), einheit: x.einheit,
-          preis: preisFeld(x.ek), vk: preisFeld(x.vk), notiz,
+          preis: preisFeld(x.ek), vk: preisFeld(x.vk), notiz, ...(mengeMit ? { belegMenge: feldZahl(x.menge, 3) } : {}),
+          ...(x.p.r.liste != null ? { listenpreis: preisFeld(x.p.r.liste) } : {}), ...(x.p.r.rabatt != null ? { rabattpreis: preisFeld(x.p.r.rabatt) } : {}),
           ...(x.p.artikelnummer ? { artnr: x.p.artikelnummer } : {}), ...(x.p.r.vkQ ? { vkQuelle: x.p.r.vkQ } : {}), ...extra,
         });
       }

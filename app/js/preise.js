@@ -184,6 +184,14 @@ export async function materialBearbeiten(b, m) {
   if (!erg) return;
   if (erg.__loeschen) { await store.loeschen(m.id); return neuZeichnen(); }
   const { inListe, ...daten } = erg;
+  // Kundenpreis von Hand geändert: merken, woher er kommt (für die Kontrolle und das nächste eingelesene Angebot)
+  if (m && zahl(daten.vk) !== zahl(m.vk)) {
+    const vk = zahl(daten.vk), gl = (x) => vk != null && zahl(x) != null && Math.abs(vk - zahl(x)) < 0.005;
+    if (m.vkQuelle === "liste" && zahl(m.listenpreis) == null) daten.listenpreis = m.vk;
+    if (m.vkQuelle === "rabatt" && zahl(m.rabattpreis) == null) daten.rabattpreis = m.vk;
+    const liste = daten.listenpreis ?? m.listenpreis, rabatt = daten.rabattpreis ?? m.rabattpreis;
+    daten.vkQuelle = vk == null ? "" : gl(rabatt) ? "rabatt" : gl(liste) ? "liste" : m.vkQuelle || zahl(liste) != null || zahl(rabatt) != null ? "hand" : "";
+  }
   const vorher = m?.status;
   if (daten.status === "bestellt" && vorher !== "bestellt") daten.bestelltAm = heute();
   if (inListe && !artikelNachName(daten.bezeichnung)) {

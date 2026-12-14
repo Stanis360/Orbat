@@ -5,6 +5,7 @@ import * as preise from "./preise.js";
 import * as sync from "./sync.js";
 import { mailDialog } from "./senden.js";
 import { belegeKarte, belegeVerknuepfen } from "./belege.js";
+import { kontrolleKarte, kontrolleVerknuepfen } from "./kontrolle.js";
 import { $, esc, zahl, fmt, datum, heute, formular } from "./ui.js";
 
 export const ARTEN = { angebot: "Angebot", rechnung: "Rechnung", aufstellung: "Aufstellung" };
@@ -144,6 +145,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
       ${kundeFehlt ? `<p class="warnbox">Beim Empfänger fehlt der Name des Kunden. <a class="link" href="#" id="kunde-fehlt">Jetzt eintragen</a></p>` : ""}
       ${ohnePreis.length ? `<p class="hinweisbox klein">Nicht drin, weil ohne Kundenpreis: ${ohnePreis.map((p) => esc(p.text)).join(", ")}.</p>` : ""}
       ${belegeKarte(b, "zum Kontrollieren – am PC rechts daneben, oben umschaltbar (Liste ↔ Netto). Kommt nicht aufs Dokument.")}
+      ${kontrolleKarte(b)}
       <details class="karte dok-optionen" id="dok-optionen" ${store.getMeta("dokOptionen", false) ? "open" : ""}>
         <summary><b>Nummer, Datum, Einleitung, Nachlass</b>
           <small class="leise">${esc([istAufstellung ? "" : "Nr. " + nummer, datumText, istAngebot ? "" : `MwSt. ${fmt(satz)} %`, nachlass.material || nachlass.arbeit ? `Nachlass ${[nachlass.material && fmt(nachlass.material) + " % Material", nachlass.arbeit && fmt(nachlass.arbeit) + " % Arbeit"].filter(Boolean).join(", ")}` : "", text ? "" : "ohne Einleitung"].filter(Boolean).join(" · "))}</small>
@@ -258,6 +260,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
     </div>`;
   dokEinpassen();
   belegeVerknuepfen(inhalt);
+  kontrolleVerknuepfen(inhalt, b, () => ansicht(kopf, inhalt, id, art));
   $("#dok-optionen").ontoggle = (e) => store.setMeta("dokOptionen", e.target.open);
 
   const form = $("#dok-form");
