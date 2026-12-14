@@ -99,6 +99,138 @@ async function auswerten(pfad, datei, extra = {}) {
 }
 
 // =====================================================================
+//  Abschnitt „Arbeit dazu“ (für die Angebot- und die Plan-Vorschau)
+//  vorschlaege: [{ artikel, menge, grund, auto }] – auto = Schlüssel für
+//  Zeilen, die die Vorschau selbst laufend neu rechnet (z.B. "silikon").
+// =====================================================================
+const preisArbeiten = () => preise.artikel().filter((a) => preise.artikelArt(a) === "arbeit");
+
+function arbeitBlock(b, vorschlaege, { tipp, leer, ohneListe, zusatz = "" }) {
+  const liste = preisArbeiten();
+  // Was schon auf der Baustelle steht, nicht vorab anhaken (sonst doppelt verrechnet)
+  const schon = new Map();
+  for (const m of store.von("material", b.id)) if (m.artikelId) schon.set(m.artikelId, (schon.get(m.artikelId) || 0) + (zahl(m.menge) || 0));
+  const optionen = (id) => `<option value="">– Arbeit wählen –</option>` +
+    liste.map((a) => `<option value="${a.id}" ${a.id === id ? "selected" : ""}>${esc(a.name)}${a.einheit ? ` (${esc(a.einheit)})` : ""}</option>`).join("");
+  const zeile = (x = {}) => {
+    const a = x.artikel;
+    const an = a ? x.menge > 0 && !schon.has(a.id) : !x.auto;
+    return `
+          <div class="ki-zeile" data-arbeit ${x.auto ? `data-auto="${x.auto}"` : ""} data-grund="${esc(x.grund || "")}">
+            <input type="checkbox" name="aan" ${an ? "checked" : ""} aria-label="übernehmen">
+            <select name="aid" aria-label="Arbeit">${optionen(a?.id)}</select>
+            <input name="amenge" inputmode="decimal" value="${feldZahl(x.menge, 3)}" placeholder="Menge" title="Menge">
+            <span class="ki-einheit" data-einheit>${esc(a?.einheit || "")}</span>
+            <input name="avk" inputmode="decimal" value="${preisFeld(zahl(a?.vk))}" placeholder="Kunde" title="Kundenpreis € je Einheit">
+            <small class="ki-quelle" data-hinweis></small>
+          </div>`;
+  };
+  // Hinweis unter der Zeile: Grund, fehlende Menge, schon eingetragen
+  const hinweis = (z) => {
+    const a = store.get(z.querySelector("[name=aid]").value), menge = zahl(z.querySelector("[name=amenge]").value);
+    const da = a ? schon.get(a.id) : null;
+    const fehlt = a && !(menge > 0) && !z.dataset.auto, ohne = !a && z.dataset.auto;
+    const el = z.querySelector("[data-hinweis]");
+    el.textContent = [z.dataset.grund, fehlt && "Menge bitte eintragen", ohne && "passende Arbeit aus deiner Preisliste wählen",
+      da != null && `schon eingetragen: ${fmt(da)} ${a.einheit || ""}`.trim()].filter(Boolean).join(" · ");
+    el.classList.toggle("unsicher", !!(fehlt || ohne || da != null));
+  };
+  const zeilen = (form) => [...form.querySelectorAll(".ki-zeile[data-arbeit]")];
+  const hat = vorschlaege.length > 0;
+
+  return {
+    html: !liste.length ? (ohneListe ? `<p class="leise klein ki-arbeit">${ohneListe}</p>` : "") : `
+      <div class="ki-arbeit">
+        <h4>🛠 Arbeit dazu <small class="leise">aus deiner Preisliste</small></h4>
+        <p class="leise klein" data-arbeit-tipp ${hat ? "" : "hidden"}>${tipp}</p>
+        ${zusatz}
+        <p class="leise klein" data-arbeit-leer ${hat ? "hidden" : ""}>${leer}</p>
+        <div class="ki-tabelle arbeit" ${hat ? "" : "hidden"}>
+          <div class="ki-zeile ki-kopf"><span></span><span>Arbeit</span><span>Menge</span><span>Einh.</span><span>Kunde €</span></div>
+          ${vorschlaege.map(zeile).join("")}
+        </div>
+        <button type="button" class="btn klein" data-arbeit-neu>＋ Arbeit hinzufügen</button>
+      </div>`,
+
+    // nach dem Einfügen ins Fenster; neu = wird nach jeder Änderung aufgerufen (Summen)
+    verknuepfen(form, neu) {
+      zeilen(form).forEach(hinweis);
+      form.addEventListener("input", (e) => {
+        const z = e.target.closest(".ki-zeile[data-arbeit]");
+        if (z && e.target.name === "amenge") { z.dataset.hand = "1"; hinweis(z); }
+      });
+      form.addEventListener("change", (e) => {
+        const z = e.target.closest(".ki-zeile[data-arbeit]");
+        if (!z) return;
+        if (e.target.name === "aan") z.dataset.handAn = "1";
+        if (e.target.name === "aid") {
+          // Andere Arbeit gewählt → Einheit und Kundenpreis aus der Preisliste
+          const a = store.get(e.target.value);
+          $("[data-einheit]", z).textContent = a?.einheit || "";
+          z.querySelector("[name=avk]").value = preisFeld(zahl(a?.vk));
+          if (a) z.querySelector("[name=aan]").checked = !schon.has(a.id) || !!z.dataset.handAn;
+          hinweis(z);
+        }
+        neu();
+      });
+      const knopf = form.querySelector("[data-arbeit-neu]");
+      if (knopf) knopf.onclick = () => {
+        const tab = form.querySelector(".ki-tabelle.arbeit");
+        tab.hidden = false;
+        form.querySelector("[data-arbeit-leer]").hidden = true;
+        form.querySelector("[data-arbeit-tipp]").hidden = false;
+        tab.insertAdjacentHTML("beforeend", zeile());
+        hinweis(tab.lastElementChild);
+        tab.lastElementChild.querySelector("[name=aid]").focus();
+        neu();
+      };
+    },
+
+    // Von der Vorschau neu gerechnete Menge setzen (nicht, wenn von Hand geändert)
+    setzen(form, auto, menge, grund) {
+      const z = form.querySelector(`.ki-zeile[data-auto="${auto}"]`);
+      if (!z) return;
+      z.dataset.grund = grund || "";
+      if (!z.dataset.hand) z.querySelector("[name=amenge]").value = feldZahl(menge, 2);
+      if (!z.dataset.handAn) {
+        const a = store.get(z.querySelector("[name=aid]").value);
+        z.querySelector("[name=aan]").checked = !!a && zahl(z.querySelector("[name=amenge]").value) > 0 && !schon.has(a.id);
+      }
+      hinweis(z);
+    },
+
+    gewaehlt: (form) => zeilen(form).map((z) => ({
+      z,
+      an: z.querySelector("[name=aan]").checked,
+      artikel: store.get(z.querySelector("[name=aid]").value) || null,
+      menge: zahl(z.querySelector("[name=amenge]").value),
+      vk: zahl(z.querySelector("[name=avk]").value),
+    })).filter((x) => x.an && x.artikel),
+
+    summe: (rows) => rows.reduce((s, x) => s + (x.menge || 0) * (x.vk || 0), 0),
+
+    pruefen(rows) {
+      const ohne = rows.find((x) => !(x.menge > 0));
+      if (!ohne) return true;
+      alert(`Bei „${ohne.artikel.name}“ fehlt die Menge. Bitte eintragen oder den Haken wegnehmen.`);
+      ohne.z.querySelector("[name=amenge]").focus();
+      return false;
+    },
+
+    // Arbeit muss nicht bestellt werden → gleich „vorhanden“
+    async speichern(rows, notiz) {
+      for (const x of rows) {
+        await store.speichern({
+          typ: "material", baustelleId: b.id, art: "arbeit", artikelId: x.artikel.id, bezeichnung: x.artikel.name,
+          menge: feldZahl(x.menge, 3), einheit: x.artikel.einheit || "Stk", preis: x.artikel.ek || "", vk: preisFeld(x.vk),
+          status: "vorhanden", datum: heute(), notiz,
+        });
+      }
+    },
+  };
+}
+
+// =====================================================================
 //  Plan auslesen → Maße (Boden, Wände, Umfang)
 // =====================================================================
 export async function planAuslesen(b) {
@@ -112,8 +244,27 @@ export async function planAuslesen(b) {
   planVorschau(b, erg);
 }
 
+// Am Raumnamen erkennen, falls die KI es nicht sagt (z.B. bei älteren Vorschlägen)
+const SANITAER = /bad|wc|dusch|bagno|doccia|toilet|wasch|lavand|sauna|wellness/i;
+const NASS = /bad|dusch|bagno|doccia|wasch|lavand|sauna|wellness/i;
+
 function planVorschau(b, erg, { fertig } = {}) {
   const quelle = { beschriftet: ["im Plan", "gut"], berechnet: ["berechnet", "mittel"], geschaetzt: ["geschätzt", "unsicher"] };
+  // Silikon und Abdichtung für die Nassräume gleich mit ausrechnen (Arbeit aus der Preisliste)
+  const liste = preisArbeiten();
+  const finde = (re, einheit) => liste.find((a) => re.test(a.name) && einheit.test(a.einheit || "")) || liste.find((a) => re.test(a.name)) || null;
+  const ab = arbeitBlock(b, [
+    { auto: "silikon", artikel: finde(/silikon/i, /^(lfm|lm|m)$/i) },
+    { auto: "abdichtung", artikel: finde(/abdicht/i, /m²|m2|qm/i) },
+  ], {
+    tipp: "Gerechnet für die Räume mit Haken bei „Silikon“ bzw. „Abdichtung“: Silikon = Umfang + Innenecken × Höhe, Abdichtung = Boden + Umfang × Hochzug + Duschwände. Rechnet mit, wenn du oben etwas änderst.",
+    leer: "",
+    ohneListe: "Tipp: Stehen in deiner Preisliste „Silikonfugen“ (lfm) und „Abdichtung“ (m²) als Arbeit, rechnet die App sie hier für Bad, WC und Dusche gleich mit aus.",
+    zusatz: `<div class="ki-optionen">
+          <label class="feld halb"><span>Abdichtung hochziehen (m)</span><input name="hochzug" inputmode="decimal" value="${esc(store.getMeta("hochzug", "0,15"))}"></label>
+          <label class="feld halb"><span>Duschwände abdichten bis (m)</span><input name="duschHoehe" inputmode="decimal" value="${esc(store.getMeta("duschHoehe", "2,00"))}"></label>
+        </div>`,
+  });
   dialog.innerHTML = `
     <form method="dialog" class="dlg ki-vorschau">
       <h3>Aus dem Plan erkannt</h3>
@@ -134,9 +285,14 @@ function planVorschau(b, erg, { fertig } = {}) {
             <input name="flaeche" inputmode="decimal" value="${feldZahl(r.flaeche_m2 ?? (r.laenge_m && r.breite_m ? r.laenge_m * r.breite_m : null))}">
             <input name="umfang" inputmode="decimal" value="${feldZahl(r.umfang_m ?? (r.laenge_m && r.breite_m ? 2 * (r.laenge_m + r.breite_m) : null))}">
             <input name="hoehe" inputmode="decimal" value="${feldZahl(r.hoehe_m)}" placeholder="Std.">
-            <small class="ki-quelle ${(quelle[r.quelle] || quelle.geschaetzt)[1]}">${(quelle[r.quelle] || quelle.geschaetzt)[0]}${r.hinweis ? " – " + esc(r.hinweis) : ""}</small>
+            <small class="ki-quelle ${(quelle[r.quelle] || quelle.geschaetzt)[1]}">${(quelle[r.quelle] || quelle.geschaetzt)[0]}${r.hinweis ? " – " + esc(r.hinweis) : ""}${r.dusche_m ? ` · Dusche an ${feldZahl(r.dusche_m)} m Wand` : ""}</small>
+            ${liste.length ? `<span class="ki-nass">
+              <label><input type="checkbox" name="sil" ${r.sanitaerraum ?? SANITAER.test(r.name || "") ? "checked" : ""}><span>Silikon</span></label>
+              <label><input type="checkbox" name="abd" ${r.nassraum ?? NASS.test(r.name || "") ? "checked" : ""}><span>💧 Abdichtung</span></label>
+            </span>` : ""}
           </div>`).join("")}
       </div>
+      ${ab.html}
       <p class="dlg-info" data-info></p>
       <div class="dlg-knoepfe"><span class="platz"></span>
         <button type="button" class="btn" data-abbrechen>Abbrechen</button>
@@ -151,19 +307,54 @@ function planVorschau(b, erg, { fertig } = {}) {
     flaeche: zahl(z.querySelector("[name=flaeche]").value),
     umfang: zahl(z.querySelector("[name=umfang]").value),
     hoehe: zahl(z.querySelector("[name=hoehe]").value) ?? zahl(form.hoeheStd.value),
+    sil: !!z.querySelector("[name=sil]")?.checked,
+    abd: !!z.querySelector("[name=abd]")?.checked,
+    ecken: erg.raeume[z.dataset.i].innenecken,
+    dusche: erg.raeume[z.dataset.i].dusche_m,
   });
+  const r1 = (n) => Math.round(n * 10) / 10;
+  // Silikon (lfm) und Abdichtung (m²) aus den angehakten Räumen
+  const rechnen = () => {
+    if (!form.hochzug) return;
+    const hz = zahl(form.hochzug.value) ?? 0, dh = zahl(form.duschHoehe.value) ?? 0, waende = form.wand.checked;
+    const raeume = zeilen().map(lesen).filter((x) => x.an);
+    const sil = raeume.filter((x) => x.sil), abd = raeume.filter((x) => x.abd);
+    const silikon = sil.map((x) => {
+      const u = x.umfang || 0, ecken = waende && x.hoehe ? x.ecken ?? 4 : 0;
+      const m = u + ecken * (x.hoehe || 0);
+      return { m, text: `${x.name} ${fmt(r1(m))} m (Umfang ${fmt(u)}${ecken ? ` + ${ecken} Ecken × ${fmt(x.hoehe)}` : ""})` };
+    });
+    const abdichtung = abd.map((x) => {
+      const u = x.umfang || 0, f = x.flaeche || 0;
+      const du = waende && x.dusche ? x.dusche * Math.max(0, dh - hz) : 0;
+      const m = f + u * hz + du;
+      return { m, text: `${x.name} ${fmt(r1(m))} m² (Boden ${fmt(f)} + Hochzug ${fmt(r1(u * hz))}${du ? ` + Dusche ${fmt(r1(du))}` : ""})` };
+    });
+    const summe = (l) => r1(l.reduce((s, x) => s + x.m, 0));
+    ab.setzen(form, "silikon", summe(silikon), silikon.length ? silikon.map((x) => x.text).join(" · ") : "Kein Raum mit „Silikon“ angehakt");
+    ab.setzen(form, "abdichtung", summe(abdichtung), abdichtung.length ? abdichtung.map((x) => x.text).join(" · ") : "Kein Raum mit „Abdichtung“ angehakt");
+  };
   const info = () => {
     const r = zeilen().map(lesen).filter((x) => x.an);
     const boden = r.reduce((s, x) => s + (x.flaeche || 0), 0);
     const wand = r.reduce((s, x) => s + (x.umfang && x.hoehe ? x.umfang * x.hoehe : 0), 0);
     const um = r.reduce((s, x) => s + (x.umfang || 0), 0);
-    $("[data-info]", form).textContent = `${r.length} Räume · Boden ${fmt(boden)} m² · Wände ${fmt(wand)} m² · Umfang ${fmt(um)} m`;
+    const ra = ab.gewaehlt(form);
+    $("[data-info]", form).textContent = `${r.length} Räume · Boden ${fmt(boden)} m² · Wände ${fmt(wand)} m² · Umfang ${fmt(um)} m` +
+      (ra.length ? ` · dazu Arbeit ${euro(ab.summe(ra))}` : "");
   };
-  form.addEventListener("input", info);
-  form.addEventListener("change", info);
+  ab.verknuepfen(form, info);
+  const geaendert = (e) => { if (!e.target.closest(".ki-zeile[data-arbeit]")) rechnen(); info(); };
+  form.addEventListener("input", geaendert);
+  form.addEventListener("change", geaendert);
   $("[data-abbrechen]", form).onclick = () => dialog.close();
+  let laeuft = false;
   form.onsubmit = async (e) => {
     e.preventDefault();
+    if (laeuft) return;
+    const ra = ab.gewaehlt(form);
+    if (!ab.pruefen(ra)) return;
+    laeuft = true;
     const notiz = "aus Plan (KI)";
     for (const z of zeilen()) {
       const x = lesen(z);
@@ -173,11 +364,14 @@ function planVorschau(b, erg, { fertig } = {}) {
       if (form.wand.checked && x.umfang && x.hoehe) await store.speichern({ ...basis, bezeichnung: "Wände", laenge: feldZahl(x.umfang), hoehe: feldZahl(x.hoehe) });
       if (form.umfangAn.checked && x.umfang) await store.speichern({ ...basis, bezeichnung: "Umfang (Sockel/Silikon)", laenge: feldZahl(x.umfang) });
     }
+    await ab.speichern(ra, notiz);
+    if (form.hochzug) { store.setMeta("hochzug", form.hochzug.value); store.setMeta("duschHoehe", form.duschHoehe.value); }
     dialog.close();
     await fertig?.();
     neuZeichnen();
   };
   dialog.onclose = null;
+  rechnen();
   info();
   dialog.showModal();
 }
@@ -196,8 +390,6 @@ export async function angebotEinlesen(b) {
   angebotVorschau(b, erg);
 }
 
-const preisArbeiten = () => preise.artikel().filter((a) => preise.artikelArt(a) === "arbeit");
-
 function treffer(p) {
   const alle = store.liste("artikel");
   const nr = String(p.artikelnummer || "").replace(/\s/g, "");
@@ -215,44 +407,19 @@ function angebotVorschau(b, erg, { fertig } = {}) {
   });
   const summeDok = erg.summe_netto;
 
-  // Passende Arbeit (von der KI aus deiner Preisliste ausgesucht). Was schon auf der Baustelle steht, nicht vorab anhaken.
+  // Passende Arbeit (von der KI aus deiner Preisliste ausgesucht)
   const arbeitListe = preisArbeiten();
   const nachName = (n) => arbeitListe.find((a) => a.name.trim().toLowerCase() === String(n || "").trim().toLowerCase());
-  const schon = new Map();
-  for (const m of store.von("material", b.id)) if (m.artikelId) schon.set(m.artikelId, (schon.get(m.artikelId) || 0) + (zahl(m.menge) || 0));
   const arbeit = [];
   for (const v of erg.arbeiten || []) {
     const a = nachName(v.name);
     if (a && !arbeit.some((x) => x.artikel.id === a.id)) arbeit.push({ artikel: a, menge: v.menge, grund: v.grund || "" });
   }
-  const arbeitOptionen = (id) => `<option value="">– Arbeit wählen –</option>` +
-    arbeitListe.map((a) => `<option value="${a.id}" ${a.id === id ? "selected" : ""}>${esc(a.name)}${a.einheit ? ` (${esc(a.einheit)})` : ""}</option>`).join("");
-  const arbeitZeile = (x = {}) => {
-    const a = x.artikel, da = a ? schon.get(a.id) : null;
-    const notiz = [x.grund, a && !(x.menge > 0) && "Menge bitte eintragen",
-      da != null && `schon eingetragen: ${fmt(da)} ${a.einheit || ""}`.trim()].filter(Boolean).join(" · ");
-    return `
-          <div class="ki-zeile" data-arbeit>
-            <input type="checkbox" name="aan" ${da == null && (x.menge > 0 || !a) ? "checked" : ""} aria-label="übernehmen">
-            <select name="aid" aria-label="Arbeit">${arbeitOptionen(a?.id)}</select>
-            <input name="amenge" inputmode="decimal" value="${feldZahl(x.menge, 3)}" placeholder="Menge" title="Menge">
-            <span class="ki-einheit" data-einheit>${esc(a?.einheit || "")}</span>
-            <input name="avk" inputmode="decimal" value="${preisFeld(zahl(a?.vk))}" placeholder="Kunde" title="Kundenpreis € je Einheit">
-            ${notiz ? `<small class="ki-quelle ${da != null || (a && !(x.menge > 0)) ? "unsicher" : ""}">${esc(notiz)}</small>` : ""}
-          </div>`;
-  };
-  const arbeitTeil = arbeitListe.length ? `
-      <div class="ki-arbeit">
-        <h4>🛠 Arbeit dazu <small class="leise">aus deiner Preisliste</small></h4>
-        <p class="leise klein" ${arbeit.length ? "" : "hidden"} data-arbeit-tipp>Menge wie im Angebot (also mit Verschnitt) – bei Bedarf anpassen. Abhaken, was mit ins Angebot soll.</p>
-        <p class="leise klein" data-arbeit-leer ${arbeit.length ? "hidden" : ""}>Keine passende Arbeit erkannt – bei Bedarf hier hinzufügen.</p>
-        <div class="ki-tabelle arbeit" ${arbeit.length ? "" : "hidden"}>
-          <div class="ki-zeile ki-kopf"><span></span><span>Arbeit</span><span>Menge</span><span>Einh.</span><span>Kunde €</span></div>
-          ${arbeit.map(arbeitZeile).join("")}
-        </div>
-        <button type="button" class="btn klein" data-arbeit-neu>＋ Arbeit hinzufügen</button>
-      </div>` : `
-      <p class="leise klein ki-arbeit">Tipp: Lege in der Preisliste deine Arbeiten an (z.B. „Verlegen Bodenfliesen“, Art = Arbeit). Dann schlägt die App hier gleich die passende Arbeit mit derselben Menge vor.</p>`;
+  const ab = arbeitBlock(b, arbeit, {
+    tipp: "Menge wie im Angebot (also mit Verschnitt) – bei Bedarf anpassen. Abhaken, was mit ins Angebot soll.",
+    leer: "Keine passende Arbeit erkannt – bei Bedarf hier hinzufügen.",
+    ohneListe: "Tipp: Lege in der Preisliste deine Arbeiten an (z.B. „Verlegen Bodenfliesen“, Art = Arbeit). Dann schlägt die App hier gleich die passende Arbeit mit derselben Menge vor.",
+  });
 
   dialog.innerHTML = `
     <form method="dialog" class="dlg ki-vorschau">
@@ -280,7 +447,7 @@ function angebotVorschau(b, erg, { fertig } = {}) {
             <small class="ki-quelle ${p.artikel ? "gut" : ""}">${p.artikel ? "aus deiner Preisliste" : ""}${p.artikelnummer ? `${p.artikel ? " · " : ""}Nr. ${esc(p.artikelnummer)}` : ""}${p.rabatt_prozent ? ` · −${fmt(p.rabatt_prozent)} %` : ""}</small>
           </div>`).join("")}
       </div>
-      ${arbeitTeil}
+      ${ab.html}
       <p class="dlg-info" data-info></p>
       <div class="dlg-knoepfe"><span class="platz"></span>
         <button type="button" class="btn" data-abbrechen>Abbrechen</button>
@@ -306,23 +473,15 @@ function angebotVorschau(b, erg, { fertig } = {}) {
     ek: zahl(z.querySelector("[name=ek]").value),
     vk: zahl(z.querySelector("[name=vk]").value),
   });
-  const arbeitZeilen = () => [...form.querySelectorAll(".ki-zeile[data-arbeit]")];
-  const arbeitLesen = (z) => ({
-    z,
-    an: z.querySelector("[name=aan]").checked,
-    artikel: store.get(z.querySelector("[name=aid]").value) || null,
-    menge: zahl(z.querySelector("[name=amenge]").value),
-    vk: zahl(z.querySelector("[name=avk]").value),
-  });
   const info = () => {
     const r = zeilen().map(lesen).filter((x) => x.an);
     const ek = r.reduce((s, x) => s + x.menge * (x.ek || 0), 0), vk = r.reduce((s, x) => s + x.menge * (x.vk || 0), 0);
-    const ra = arbeitZeilen().map(arbeitLesen).filter((x) => x.an && x.artikel);
-    const av = ra.reduce((s, x) => s + (x.menge || 0) * (x.vk || 0), 0);
+    const ra = ab.gewaehlt(form);
     $("[data-info]", form).textContent = `${r.length} Positionen · Einkauf ${euro(ek)} · Kunde ${euro(vk)}` +
-      (ra.length ? ` · dazu Arbeit ${euro(av)}` : "");
+      (ra.length ? ` · dazu Arbeit ${euro(ab.summe(ra))}` : "");
     form.querySelector("[data-nur-einzeln]").hidden = form.modus.value !== "einzeln";
   };
+  ab.verknuepfen(form, info);
   form.addEventListener("input", (e) => {
     const z = e.target.closest(".ki-zeile[data-i]");
     if (z && e.target.name === "vk") pos[z.dataset.i].vkHand = e.target.value !== "";
@@ -330,25 +489,7 @@ function angebotVorschau(b, erg, { fertig } = {}) {
     if (e.target.name === "aufschlag") zeilen().forEach(vkVorschlag);
     info();
   });
-  form.addEventListener("change", (e) => {
-    // Andere Arbeit gewählt → Einheit und Kundenpreis aus der Preisliste
-    if (e.target.name === "aid") {
-      const z = e.target.closest(".ki-zeile"), a = store.get(e.target.value);
-      $("[data-einheit]", z).textContent = a?.einheit || "";
-      z.querySelector("[name=avk]").value = preisFeld(zahl(a?.vk));
-      if (a) z.querySelector("[name=aan]").checked = true;
-    }
-    info();
-  });
-  const neuKnopf = form.querySelector("[data-arbeit-neu]");
-  if (neuKnopf) neuKnopf.onclick = () => {
-    const tab = form.querySelector(".ki-tabelle.arbeit");
-    tab.hidden = false;
-    form.querySelector("[data-arbeit-leer]").hidden = true;
-    form.querySelector("[data-arbeit-tipp]").hidden = false;
-    tab.insertAdjacentHTML("beforeend", arbeitZeile());
-    tab.lastElementChild.querySelector("[name=aid]").focus();
-  };
+  form.addEventListener("change", info);
   zeilen().forEach(vkVorschlag);
   $("[data-abbrechen]", form).onclick = () => dialog.close();
   let laeuft = false;
@@ -356,13 +497,8 @@ function angebotVorschau(b, erg, { fertig } = {}) {
     e.preventDefault();
     if (laeuft) return;
     const r = zeilen().map(lesen).filter((x) => x.an && x.name);
-    const ra = arbeitZeilen().map(arbeitLesen).filter((x) => x.an && x.artikel);
-    const ohneMenge = ra.find((x) => !(x.menge > 0));
-    if (ohneMenge) {
-      alert(`Bei „${ohneMenge.artikel.name}“ fehlt die Menge. Bitte eintragen oder den Haken wegnehmen.`);
-      ohneMenge.z.querySelector("[name=amenge]").focus();
-      return;
-    }
+    const ra = ab.gewaehlt(form);
+    if (!ab.pruefen(ra)) return;
     if (!r.length && !ra.length) return;
     laeuft = true;
     const status = form.status.value;
@@ -387,14 +523,7 @@ function angebotVorschau(b, erg, { fertig } = {}) {
         });
       }
     }
-    // Arbeit muss nicht bestellt werden → gleich „vorhanden“
-    for (const x of ra) {
-      await store.speichern({
-        typ: "material", baustelleId: b.id, art: "arbeit", artikelId: x.artikel.id, bezeichnung: x.artikel.name,
-        menge: feldZahl(x.menge, 3), einheit: x.artikel.einheit || "Stk", preis: x.artikel.ek || "", vk: preisFeld(x.vk),
-        status: "vorhanden", datum: heute(), notiz: "passend zu " + notiz,
-      });
-    }
+    await ab.speichern(ra, "passend zu " + notiz);
     dialog.close();
     await fertig?.();
     neuZeichnen();

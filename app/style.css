@@ -265,6 +265,10 @@ h2 { display: flex; align-items: center; justify-content: space-between; gap: 8p
 .ki-zeile select { width: 100%; min-width: 0; min-height: 38px; padding: 4px 6px; font-size: 15px; border: 1px solid var(--linie); border-radius: 8px; background: var(--bg); color: var(--text); }
 .ki-einheit { font-size: 14px; color: var(--leise); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ki-arbeit { margin-top: 14px; }
+.ki-arbeit .ki-optionen { margin: 4px 0; }
+.ki-nass { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--leise); margin-top: -2px; }
+.ki-nass label { display: flex; align-items: center; gap: 6px; cursor: pointer; min-height: 30px; }
+.ki-zeile small:empty { display: none; }
 .ki-arbeit h4 { margin: 0 0 4px; font-size: 16px; }
 .ki-arbeit h4 small { font-weight: 400; font-size: 13px; }
 .ki-quelle.gut { color: var(--gruen); }

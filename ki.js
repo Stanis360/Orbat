@@ -62,8 +62,13 @@ const PLAN_SCHEMA = {
           hoehe_m: zahlOderNull,
           quelle: { type: "string", enum: ["beschriftet", "berechnet", "geschaetzt"] },
           hinweis: textOderNull,
+          // für Silikon und Abdichtung
+          sanitaerraum: { type: "boolean" },
+          nassraum: { type: "boolean" },
+          innenecken: zahlOderNull,
+          dusche_m: zahlOderNull,
         },
-        required: ["name", "flaeche_m2", "umfang_m", "laenge_m", "breite_m", "hoehe_m", "quelle", "hinweis"],
+        required: ["name", "flaeche_m2", "umfang_m", "laenge_m", "breite_m", "hoehe_m", "quelle", "hinweis", "sanitaerraum", "nassraum", "innenecken", "dusche_m"],
         additionalProperties: false,
       },
     },
@@ -125,6 +130,13 @@ Vorgehen und Regeln:
 - Nur wenn es weder Beschriftung noch Maße gibt und ein Maßstab vorhanden ist, schätze grob und setze quelle = "geschaetzt".
 - Erfinde nichts. Was du nicht lesen oder ableiten kannst, ist null. Schreibe Unsicherheiten kurz in "hinweis".
 - Räume ohne Fläche (z.B. Schächte) weglassen. Raumnamen so übernehmen, wie sie im Plan stehen (Sprache beibehalten).
+- sanitaerraum: true für Bad, WC, Dusche, Waschraum u.ä. (auch italienisch bagno, doccia, lavanderia) – Räume, in denen die Wände
+  üblicherweise gefliest und die Fugen zu Boden und Ecken mit Silikon gemacht werden. Sonst false.
+- nassraum: true, wenn im Raum eine Dusche, Badewanne oder ein Bodenablauf ist bzw. üblich ist (Bad, Dusche, Waschraum, Sauna) – dort wird abgedichtet.
+  Ein WC nur mit Toilette und Handwaschbecken ist kein Nassraum.
+- innenecken: Anzahl der Innenecken des Raums (Rechteck = 4, L-Form = 5), null wenn die Form unklar ist.
+- dusche_m: nur wenn im Raum eine Dusche eingezeichnet ist: Länge der Wände, an die die Dusche grenzt, in m
+  (z.B. Eckdusche 90 × 120 → 2,1; Nischendusche 90 breit, 120 tief → 0,9 + 1,2 + 1,2 = 3,3). Sonst null.
 - Antworte auf Deutsch, Zahlen als Dezimalzahlen (Punkt), ohne Einheiten im Zahlenfeld.`;
 
 const ANGEBOT_ANWEISUNG = `Du liest Angebote, Lieferscheine und Rechnungen von Baustofflieferanten (z.B. Fliesen, Kleber, Abdichtung) für einen Fliesenleger aus.
