@@ -63,8 +63,11 @@ export function belegeVerknuepfen(ziel) {
 }
 
 // ---------- Datei öffnen ----------
-let panel = null, panelUrl = null;
-const breit = () => matchMedia("(min-width: 1200px)").matches;
+// Am PC (ab 900 px Breite) rechts neben der Seite. Die Belege einer Baustelle lassen sich dort oben
+// umschalten (z.B. Innerhofer Listenpreis ↔ Netto); jedes Dokument bleibt dabei an seiner Stelle stehen.
+let panel = null;
+const rahmen = new Map(); // Datei-id → { el, url, fehler }
+const breit = () => matchMedia("(min-width: 900px)").matches;
 const offline = (e) => e.message === "Failed to fetch" || e.name === "AbortError";
 
 async function laden(d) {
@@ -97,43 +100,87 @@ function markieren() {
   document.querySelectorAll("[data-beleg]").forEach((el) => el.classList.toggle("aktiv", panel?.dataset.id === el.dataset.beleg));
 }
 
+// Umschalter oben im Fenster: „Listenpreis · Rabattpreis · Netto · Lieferschein …“ (mit Lieferant, wenn es mehrere gibt)
+const REIHE = { listenpreis: 0, rabattpreis: 1, netto: 2 };
+function umschalter(d) {
+  const b = d.art === "angebot" && store.get(d.baustelleId);
+  if (!b) return [];
+  const liste = belege(b).map((x) => {
+    const a = angaben(x);
+    const angebot = !a.dokumentart || a.dokumentart === "angebot" || a.dokumentart === "sonstiges";
+    const name = angebot && PREISART[a.preisart] ? PREISART[a.preisart].kurz : (DOKART[a.dokumentart] || DOKART.angebot).name;
+    return { d: x, a, name, rang: angebot ? REIHE[a.preisart] ?? 3 : 4 };
+  });
+  const mehrere = new Set(liste.map((x) => x.a.lieferant)).size > 1;
+  for (const x of liste) {
+    if (liste.some((y) => y !== x && y.name === x.name && y.a.lieferant === x.a.lieferant) && x.a.nummer) x.name += " " + x.a.nummer;
+    if (mehrere) x.name = `${(x.a.lieferant || "?").split(/\s+/)[0]}: ${x.name}`;
+  }
+  return liste.sort((x, y) => (x.a.lieferant || "").localeCompare(y.a.lieferant || "", "de") || x.rang - y.rang);
+}
+
 async function panelZeigen(d) {
   if (!panel) {
     panel = document.createElement("aside");
     panel.className = "beleg-panel nicht-drucken";
+    panel.innerHTML = `<div class="beleg-kopf"><b></b>
+        <button type="button" class="btn klein-btn" data-neu-tab title="In einem eigenen Tab öffnen">↗ Eigener Tab</button>
+        <button type="button" class="mini" data-zu aria-label="Schließen" title="Schließen">✕</button></div>
+      <div class="beleg-umschalter"></div>
+      <div class="beleg-inhalt"></div>`;
     document.body.append(panel);
+    panel.querySelector("[data-zu]").onclick = panelZu;
   }
-  const titel = d.art === "angebot" ? belegTitel(d).titel : d.name;
   panel.dataset.id = d.id;
   panel.dataset.baustelle = d.baustelleId || "";
   panel.style.top = (document.querySelector(".kopf")?.offsetHeight || 0) + "px";
-  panel.innerHTML = `<div class="beleg-kopf"><b title="${esc(d.name)}">${icon(d)} ${esc(titel)}</b>
-      <button type="button" class="btn klein-btn" data-neu-tab title="In einem eigenen Tab öffnen">↗ Eigener Tab</button>
-      <button type="button" class="mini" data-zu aria-label="Schließen" title="Schließen">✕</button></div>
-    <div class="beleg-inhalt"><p class="leise">Wird geladen …</p></div>`;
-  document.body.classList.add("mit-beleg");
-  markieren();
-  panel.querySelector("[data-zu]").onclick = panelZu;
+  const kopf = panel.querySelector(".beleg-kopf b");
+  kopf.textContent = `${icon(d)} ${d.art === "angebot" ? belegTitel(d).titel : d.name}`;
+  kopf.title = d.name;
   panel.querySelector("[data-neu-tab]").onclick = () => dateiOeffnen(d, { neuerTab: true });
+  const liste = umschalter(d);
+  const um = panel.querySelector(".beleg-umschalter");
+  um.hidden = liste.length < 2;
+  um.innerHTML = liste.map((x) => `<button type="button" class="chip ${x.d.id === d.id ? "aktiv" : ""}" data-zeige="${x.d.id}" title="${esc(belegTitel(x.d).titel)}">${esc(x.name)}</button>`).join("");
+  um.querySelectorAll("[data-zeige]").forEach((el) => (el.onclick = () => panelZeigen(store.get(el.dataset.zeige))));
+  if (!document.body.classList.contains("mit-beleg")) {
+    document.body.classList.add("mit-beleg");
+    window.dispatchEvent(new Event("resize")); // Angebot an die schmalere Breite anpassen
+  }
+  markieren();
+
+  // Jedes Dokument hat seinen eigenen Rahmen: beim Umschalten bleibt es an der Stelle, wo man gerade war
+  if (rahmen.get(d.id)?.fehler) { rahmen.get(d.id).el.remove(); rahmen.delete(d.id); }
+  for (const [id, r] of rahmen) r.el.hidden = id !== d.id;
+  if (rahmen.has(d.id)) return;
+  for (const [id, r] of rahmen) if (rahmen.size >= 8) { r.el.remove(); if (r.url) URL.revokeObjectURL(r.url); rahmen.delete(id); }
+  const el = document.createElement("div");
+  el.className = "beleg-rahmen";
+  el.innerHTML = `<p class="leise">Wird geladen …</p>`;
+  panel.querySelector(".beleg-inhalt").append(el);
+  const r = { el, url: null, fehler: false };
+  rahmen.set(d.id, r);
   try {
     const blob = await laden(d);
-    if (!panel || panel.dataset.id !== d.id) return; // inzwischen ein anderer Beleg gewählt
-    if (panelUrl) URL.revokeObjectURL(panelUrl);
-    panelUrl = URL.createObjectURL(blob);
-    panel.querySelector(".beleg-inhalt").innerHTML = /^image\//.test(d.mime || "")
-      ? `<img src="${panelUrl}" alt="${esc(d.name)}">`
-      : `<iframe src="${panelUrl}" title="${esc(d.name)}"></iframe>`;
+    if (rahmen.get(d.id) !== r) return; // Fenster inzwischen zu
+    r.url = URL.createObjectURL(blob);
+    el.innerHTML = /^image\//.test(d.mime || "")
+      ? `<img src="${r.url}" alt="${esc(d.name)}">`
+      : `<iframe src="${r.url}${d.mime === "application/pdf" ? "#view=FitH" : ""}" title="${esc(d.name)}"></iframe>`;
   } catch (e) {
-    if (panel?.dataset.id === d.id) panel.querySelector(".beleg-inhalt").innerHTML = `<p class="warnbox">${esc(offline(e) ? "Die Datei liegt auf dem Server zu Hause – der ist gerade nicht erreichbar." : e.message)}</p>`;
+    r.fehler = true;
+    el.innerHTML = `<p class="warnbox">${esc(offline(e) ? "Die Datei liegt auf dem Server zu Hause – der ist gerade nicht erreichbar." : e.message)}</p>`;
   }
 }
 
 export function panelZu() {
-  panel?.remove();
+  if (!panel) return;
+  panel.remove();
   panel = null;
-  if (panelUrl) URL.revokeObjectURL(panelUrl);
-  panelUrl = null;
+  for (const r of rahmen.values()) if (r.url) URL.revokeObjectURL(r.url);
+  rahmen.clear();
   document.body.classList.remove("mit-beleg");
+  window.dispatchEvent(new Event("resize"));
   markieren();
 }
 // Andere Baustelle geöffnet → Beleg zu
