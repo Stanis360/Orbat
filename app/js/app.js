@@ -59,6 +59,12 @@ sync.beiStatus((s) => {
 });
 syncKnopf.onclick = () => { location.hash = "#/einstellungen/sync"; };
 
+// 🎤 oben: von überall diktieren – auf einer Baustelle gleich für diese Baustelle, Aufnahme startet sofort
+$("#kopf-mikro").onclick = () => {
+  const [, ort, id] = location.hash.replace(/^#\/?/, "").match(/^(b|dok|bericht)\/([^/]+)/) || [];
+  diktieren(ort && store.get(id)?.typ === "baustelle" ? id : "", { sofort: true });
+};
+
 
 // ---------- Ansichten ----------
 let aktuellerEditor = null;

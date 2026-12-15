@@ -5,7 +5,7 @@ Sobald ein Gerät den **kleinen Server auf deinem PC zu Hause** erreicht, gleich
 
 **So ist die App aufgebaut:** Unten (am PC oben) ist immer die Leiste mit **🏗️ Baustellen · 📌 Offen · 🛒 Bestellen · 📋 Preise · ⚙️ Mehr**.
 Die Zahlen an „Offen“ und „Bestellen“ zeigen, was gerade auf dich wartet. Unter **Mehr** liegen alle Einstellungen, jeweils mit Status (🟢 an, 🟠 braucht etwas, ⚪ aus).
-In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung · Aufstellung**, **Diktieren**, **Bearbeiten**), darunter die Zahlen (Gesamt, Stunden, Material) und die Reiter Maße, Stunden, Material, Pläne und Fotos.
+In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung · Aufstellung**, **Diktieren**, **Bearbeiten**; diktieren geht auch überall mit dem **🎤** oben rechts), darunter die Zahlen (Gesamt, Stunden, Material) und die Reiter Maße, Stunden, Material, Pläne und Fotos.
 
 **Funktionen**
 - **Baustellen** mit Kunde, Telefon (antippen ruft an), Adresse (öffnet die Karte), Status, Zeitraum und Notizen
@@ -24,7 +24,15 @@ In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung ·
   - **Bestellstatus**: 🔴 Zu bestellen → 🟠 Bestellt → 🟢 Vorhanden. Den Status antippen schaltet weiter.
   - Summe für den Kunden, Einkauf und Aufschlag
   - **↩ Retour zum Lieferanten**: Übrige ganze Kartons beim Material unter „Davon zurück zum Lieferanten“ eintragen. Die Menge wird abgezogen (also dem Kunden **nicht verrechnet**, Einkauf und Nachkalkulation stimmen), und die Retour steht unten im Reiter Material und unter **Bestellungen**: Status antippen **Zurückbringen → Gutschrift offen → Gutschrift da**. So siehst du, ob die Gutschrift gekommen ist. Retour löschen = Menge kommt wieder zum Material.
-- **🎤 Diktieren** (Startseite oder in der Baustelle, braucht den KI-Assistenten): Du sprichst einfach, was war, z.B. „Heute bei Huber 7 Stunden, Wand abgedichtet, 3 Sack Kleber verbraucht, 2 Silikon grau bestellen, Bad 3,20 auf 2,50“. Daraus werden **Stunden** (mit Stundensatz), **Material** (verbraucht oder zu bestellen, Artikel aus der Preisliste), **Maße** und eine **Notiz**. Die Baustelle wird erkannt, und vor dem Übernehmen kommt eine Vorschau zum Prüfen. Mikrofon: der Knopf in der App (Chrome, Edge, Safari) oder das Mikrofon der Handy-Tastatur. Der Text bleibt gespeichert, falls der Server gerade nicht erreichbar ist.
+- **🎤 Diktieren – die ganze Baustelle per Sprache** (braucht den KI-Assistenten): Oben rechts ist immer ein **🎤**. Antippen, und die Aufnahme startet sofort. Auf einer Baustelle gilt das Diktat gleich für diese Baustelle. Du erzählst einfach, alles in einem Rutsch oder Stück für Stück:
+  - **Neue Baustelle:** „Neue Baustelle Bad Huber, Kundin Maria Huber, Weidachstraße 7 in Gais, Telefon 0474 123456, wir fangen am Montag an.“ Die Baustelle wird mit Kunde, Adresse, Telefon, E-Mail und Beginn angelegt.
+  - **Kundendaten und Status ändern:** „Neue Nummer von Huber 347 1234567. Baustelle ist fertig.“ In der Vorschau steht neben jeder Änderung der bisherige Wert.
+  - **Stunden, Material, Maße:** „Heute bei Huber von 7 bis halb drei, Wand abgedichtet, 3 Sack Kleber verbraucht, 2 Silikon grau bestellen, Bad 3,20 auf 2,50.“ Daraus werden Stunden (mit Stundensatz), Material (verbraucht, bestellt oder zu bestellen, Artikel aus der Preisliste) und Maße.
+  - **Arbeiten fürs Angebot:** „Boden 60 × 60 verlegen 25 Quadratmeter, Sockel 18 Meter, Dusche abdichten.“ Die passenden Arbeiten aus der Preisliste kommen mit Preis aufs Angebot.
+  - **Steckbrief:** „Fuge Mapei 113 zementgrau, Silikon grau, 2 Pakete Fliesen bleiben im Keller, Fliesen Charge L2611 Kaliber 3.“
+  - Alles andere (Absprachen, Probleme) kommt als **Notiz** zur Baustelle.
+
+  Vor dem Speichern kommt immer eine **Vorschau**: Jede Zeile lässt sich ändern oder abwählen, die Baustelle lässt sich umstellen. Mikrofon: der Knopf in der App (Chrome, Edge, Safari; die Spracherkennung braucht Internet) oder das Mikrofon der Handy-Tastatur. Der Text bleibt gespeichert, falls der Server gerade nicht erreichbar ist.
 - **Per E-Mail senden** über dein Gmail (gleiches App-Passwort wie beim E-Mail-Eingang):
   - **📧 An Kunden senden** auf der Angebotsseite: Das Angebot, die Rechnung oder die Aufstellung wird als PDF abgelegt und mit vorbereitetem Text an die E-Mail-Adresse der Baustelle geschickt. Vorher kannst du alles ändern.
   - **📧 Bestellung per E-Mail** in den Bestellungen: Lieferant wählen (E-Mail-Adresse aus der Lieferanten-Liste), Positionen an- oder abwählen. Die Positionen stehen nach Baustelle („Kommission“) mit Artikelnummer drin. Nach dem Senden stehen sie auf „Bestellt“.
