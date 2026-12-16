@@ -6,7 +6,7 @@ import * as sync from "./sync.js";
 import * as preise from "./preise.js";
 import { bildLaden, skalieren } from "./fotos.js";
 import { $, esc, zahl, fmt, euro, heute, dialog } from "./ui.js";
-import { DOKART, PREISART, dateiOeffnen } from "./belege.js";
+import { DOKART, PREISART, dateiOeffnen, belege } from "./belege.js";
 export { DOKART, dateiOeffnen };
 
 let neuZeichnen = () => {};
@@ -512,13 +512,23 @@ const PREISTEXT = {
   rabattpreis: "Preise im Dokument = <b>Rabattpreis für den Kunden</b> → Spalte „Kunde €“ (gilt vor dem Listenpreis).",
 };
 
+// Ist der „Lieferant“ in Wahrheit die eigene Firma? (z.B. „Lechner KG des Lechner Thomas & Co.“)
+const FIRMENWORT = /^(kg|ohg|gmbh|srl|snc|sas|spa|ag|co|des|der|und|di|e|the|firma|ditta|fliesen|bau|cie)$/;
+function gleicheFirma(a, b) {
+  const w = (t) => [...new Set(einheitlich(t).split(/[^a-z0-9äöüß]+/).filter((x) => x.length > 2 && !FIRMENWORT.test(x)))];
+  const A = w(a), B = w(b);
+  if (!A.length || !B.length) return false;
+  const gleich = B.filter((x) => A.includes(x)).length;
+  return A.includes(B[0]) && (gleich >= 2 || B.length === 1);
+}
+
 // beleg: { dateiId } (aus dem E-Mail-Eingang, liegt schon auf dem Server) oder { datei, mime, name, original } (gerade eingelesen)
 function angebotVorschau(b, erg, { fertig, beleg } = {}) {
   const lieferant = erg.lieferant || "Lieferant";
   const dok = dokArt(erg);
   // Nur ein Angebot kann Preise für den Kunden haben (Listen-/Rabattpreis); Lieferschein, AB und Rechnung = dein Einkauf
   const mitPreisart = !erg.dokumentart || erg.dokumentart === "angebot" || erg.dokumentart === "sonstiges";
-  const preisartStd = mitPreisart && PREISART[erg.preisart] ? erg.preisart : "netto";
+  let preisartStd = mitPreisart && PREISART[erg.preisart] ? erg.preisart : "netto";
   const aufschlagStd = zahl(store.getMeta("aufschlag", "20")) ?? 20;
 
   // Abgleich mit dem Material, das schon auf der Baustelle steht (Angebot → Lieferschein → Rechnung)
@@ -566,6 +576,36 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
     q.an = m ? q.aktion !== "nein" : ohneBezugAn;
     return q;
   });
+  // Gegenprobe mit Kundenpreisen, die schon drinstehen (dieselben Positionen aus einem anderen Angebot desselben Lieferanten):
+  //   Preise hier TIEFER als dort → dieses Dokument ist dein Einkauf (netto)
+  //   Preise hier HÖHER und dort noch kein Einkauf → das frühere „Kunden“-Angebot war in Wahrheit dein Einkauf
+  // (z.B. Innerhofer „Fliesenlegerpreis“ und „Kundenpreis“ für dieselbe Baustelle)
+  const vgl = mitPreisart && erg.preisart !== "netto" && PREISART[erg.preisart]
+    ? pos.filter((p) => p.m && p.dokPreis != null && zahl(p.m.vk) != null && (p.m.vkQuelle === "rabatt" || p.m.vkQuelle === "liste")) : [];
+  const ekEcht = (p) => { const ek = zahl(p.m.preis); return ek != null && ek < zahl(p.m.vk) * 0.98; }; // ein eigener Einkauf, tiefer als der Kundenpreis
+  const tiefRoh = vgl.filter((p) => p.dokPreis < zahl(p.m.vk) * 0.98);
+  // unter dem Listenpreis darf ein Rabattpreis liegen, und über deinem Einkauf ein besseres Rabattangebot – das allein heißt noch nichts
+  const tiefer = tiefRoh.filter((p) => (p.m.vkQuelle === "rabatt" || erg.preisart !== "rabattpreis") && !(ekEcht(p) && p.dokPreis > zahl(p.m.preis) * 1.02));
+  // Listenpreis über dem Rabattpreis ist normal, wenn dein Einkauf schon da ist oder der Listenpreis schon bekannt war
+  // (außer dasselbe Angebot wird noch einmal eingelesen – dann soll etwas korrigiert werden)
+  const nochmal = (p) => !!erg.angebotsnummer && String(p.m.notiz || "").includes(erg.angebotsnummer);
+  const normal = (p) => p.m.vkQuelle === "rabatt" && erg.preisart === "listenpreis" && !nochmal(p) &&
+    (ekEcht(p) || (zahl(p.m.listenpreis) != null && Math.abs(zahl(p.m.listenpreis) - p.dokPreis) < 0.01));
+  const hoeher = vgl.filter((p) => p.dokPreis > zahl(p.m.vk) * 1.02 && !normal(p));
+  const anders = tiefRoh.length + hoeher.length;
+  let istNetto = false, frueher = null;
+  if (tiefer.length && tiefer.length >= anders * 0.6) { istNetto = true; preisartStd = "netto"; }
+  else if (hoeher.length && hoeher.length >= anders * 0.6) {
+    frueher = {
+      ids: new Set(hoeher.map((p) => p.m.id)),
+      quelle: hoeher[0].m.vkQuelle,
+      // vorgehakt: dort steht noch kein eigener Einkauf, oder ein Rabattpreis über dem Listenpreis – das kann nicht sein
+      an: hoeher.filter((p) => !ekEcht(p)).length >= hoeher.length * 0.6 || hoeher.some((p) => p.m.vkQuelle === "liste" && erg.preisart === "rabattpreis"),
+    };
+  }
+  // Dein eigenes Angebot über „Angebot einlesen“? (gehört zu „Alte Angebote einlesen“)
+  const eigeneFirma = gleicheFirma(lieferant, store.get("firma")?.name);
+  if (eigeneFirma) pos.forEach((p) => (p.an = false));
   const summeDok = erg.summe_netto;
   const preisSumme = summeDok ?? (pos.some((p) => p.dokPreis != null) ? r2(pos.reduce((s, p) => s + (p.menge || 0) * (p.dokPreis || 0), 0)) : null);
   const sammelPreis = !!sammel && preisSumme != null;
@@ -575,6 +615,10 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
   const preiseFuer = (p, art) => {
     const mEk = p.m ? zahl(p.m.preis) : null, mVk = p.m ? zahl(p.m.vk) : null;
     const aEk = p.artikel ? zahl(p.artikel.ek) : null, aVk = p.artikel ? zahl(p.artikel.vk) : null;
+    if (art !== "netto" && frueher && p.m && frueher.ids.has(p.m.id) && form.frueherNetto?.checked) {
+      return { ek: mVk, ekDok: true, vk: p.dokPreis, vkQ: art === "rabattpreis" ? "rabatt" : "liste", vkDok: true, auf: false, bleibt: "",
+        liste: art === "listenpreis" ? p.dokPreis : p.liste, rabatt: art === "rabattpreis" ? p.dokPreis : null, altWeg: p.m.vkQuelle };
+    }
     const r = { ek: art === "netto" ? p.dokPreis ?? mEk ?? aEk : mEk ?? aEk, ekDok: art === "netto" && p.dokPreis != null, vk: null, vkQ: "", vkDok: false, auf: false, bleibt: "" };
     // Kundenpreis vom Rabattangebot oder von Hand gesetzt: bleibt (außer ein neues Rabattangebot kommt)
     if (mVk != null && (p.m.vkQuelle === "rabatt" || p.m.vkQuelle === "hand") && art !== "rabattpreis") Object.assign(r, { vk: mVk, vkQ: p.m.vkQuelle, bleibt: p.m.vkQuelle === "rabatt" ? "Kundenpreis vom Rabattangebot bleibt" : "dein Kundenpreis (von Hand) bleibt" });
@@ -613,6 +657,15 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
         ${beleg ? `<button type="button" class="btn klein-btn" data-original>📄 Dokument ansehen</button>` : ""}</p>
       <p class="warnbox klein">Bitte prüfen: Die Positionen liest die KI aus dem Dokument. <span data-preistext></span>${erg.dokumentart ? ` Erkannt als <b>${esc(dok.name)}${esc(erkannt)}</b> – darum ist der Status „${esc(statusName(dok.status))}“ vorgewählt.` : ""}</p>
       ${erg.hinweise ? `<p class="hinweisbox klein">${esc(erg.hinweise)}</p>` : ""}
+      ${eigeneFirma ? `<div class="warnbox klein" data-eigen><b>Das ist dein eigenes Angebot</b> („${esc(lieferant)}“), kein Angebot vom Lieferanten.
+        Darum ist unten nichts angehakt – sonst stünden deine Kundenpreise als Einkauf drin.
+        ${beleg?.original ? `<button type="button" class="btn klein-btn" data-als-eigen>📄 Als eigenes altes Angebot einlesen</button>` : "Lies es über „📄 Alte Angebote einlesen“ (Startseite) ein."}</div>` : ""}
+      ${istNetto ? `<p class="warnbox klein" data-ist-netto>Die Preise hier liegen <b>unter</b> den Kundenpreisen, die schon auf der Baustelle stehen
+        (${tiefer.length} von ${vgl.length} gleichen Positionen) – das ist also <b>dein Einkauf</b>. Darum ist „${esc(PREISART.netto.name)}“ gewählt; deine Kundenpreise bleiben.</p>` : ""}
+      ${frueher ? `<label class="warnbox klein feld check" data-frueher><input type="checkbox" name="frueherNetto" ${frueher.an ? "checked" : ""}>
+        <span>Bei ${frueher.ids.size} Positionen steht als Kundenpreis (${frueher.quelle === "rabatt" ? "Rabattpreis" : "Listenpreis"}) ein <b>tieferer</b> Preis
+        von einem früheren Angebot${frueher.an ? " – und noch kein Einkauf" : ""}. Das war wohl <b>dein Einkauf</b>:
+        dort als Einkauf übernehmen, die Preise hier als Kundenpreis.</span></label>` : ""}
       ${sammel ? `<div class="hinweisbox klein">Auf der Baustelle steht schon „${esc(sammel.bezeichnung)}“ (${fmt(zahl(sammel.menge) || 0)} ${esc(sammel.einheit || "")}, ${esc(statusName(mStatus(sammel)))}).
         ${sammelOffen ? `<label class="feld check"><input type="checkbox" name="sammelStatus" checked><span>Dort den Status auf „<span data-statusname>${esc(statusName(dok.status))}</span>“ setzen</span></label>` : ""}
         ${sammelPreis ? `<label class="feld check" data-sammel-preis><input type="checkbox" name="sammelPreis" checked><span data-sammel-preis-text></span></label>` : ""}
@@ -703,6 +756,12 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
       if (x.p.r.bleibt) txt.push(`Listenpreis ${preisFeld(x.p.r.liste)} wird für die Kontrolle gemerkt`);
     }
     if (x.p.r.rabatt != null && !gleichPreis(x.p.r.rabatt, bekannt("rabattpreis", "rabatt"))) neu.rabattpreis = preisFeld(x.p.r.rabatt);
+    // Der frühere „Kundenpreis“ war dein Einkauf: nicht mehr als Rabatt-/Listenpreis führen
+    if (x.p.r.altWeg) {
+      const f = x.p.r.altWeg === "rabatt" ? "rabattpreis" : "listenpreis";
+      if (neu[f] === undefined && zahl(alt[f]) != null && gleichPreis(zahl(alt[f]), altVk)) neu[f] = "";
+      txt.push(`${preisFeld(altVk)} war dein Einkauf`);
+    }
     // Geändertes Angebot / Auftragsbestätigung: neue Menge übernehmen (Lieferschein und Rechnung nicht – Teillieferungen).
     // Verglichen wird mit der Menge vom letzten Beleg, damit eine von Hand geänderte Menge bleibt, solange der Lieferant nichts ändert.
     if (mengeMit && x.menge) {
@@ -758,6 +817,8 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
       (ra.length ? ` · dazu Arbeit ${euro(ab.summe(ra))}` : "");
     form.querySelector("[data-nur-einzeln]").hidden = form.modus.value !== "einzeln";
     form.querySelector("[data-nur-netto]").hidden = art !== "netto";
+    const fr = form.querySelector("[data-frueher]");
+    if (fr) fr.hidden = art === "netto";
     $("[data-preistext]", form).innerHTML = PREISTEXT[art] || PREISTEXT.netto;
     if (sammelPreis) {
       const sp = sammelPreisAus();
@@ -779,14 +840,19 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
     info();
   });
   form.addEventListener("change", (e) => {
-    if (e.target.name === "preisart") { zeilen().forEach(preiseSetzen); anhaken(); }
+    if (e.target.name === "preisart" || e.target.name === "frueherNetto") { zeilen().forEach(preiseSetzen); anhaken(); }
     // „Was tun?“ gewählt → Zeile anhaken
     if (e.target.name === "aktion") e.target.closest(".ki-zeile").querySelector("[name=an]").checked = true;
     info();
   });
   zeilen().forEach(preiseSetzen);
-  anhaken();
+  if (!eigeneFirma) anhaken();
   $("[data-abbrechen]", form).onclick = () => dialog.close();
+  form.querySelector("[data-als-eigen]")?.addEventListener("click", async () => {
+    dialog.close();
+    const { einlesen } = await import("./altangebot.js");
+    einlesen({ vorgabe: b.id, dateien: [beleg.original], fertig: (id) => { location.hash = `#/dok/${id}/angebot`; } });
+  });
   form.querySelector("[data-original]")?.addEventListener("click", () => {
     if (beleg.dateiId) return dateiOeffnen(store.get(beleg.dateiId), { neuerTab: true });
     const url = URL.createObjectURL(beleg.original);
@@ -868,6 +934,13 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
       const alt = store.get(x.p.m.id);
       if (!alt) continue;
       await store.speichern({ ...alt, ...aenderung({ ...x, p: { ...x.p, m: alt } }, status).neu, notiz: notizDazu(alt.notiz) });
+    }
+    // Das frühere „Kunden“-Angebot war dein Einkauf: bei den Belegen richtig beschriften
+    if (art !== "netto" && um.some((x) => x.p.r.altWeg)) {
+      const falsch = frueher.quelle === "rabatt" ? "rabattpreis" : "listenpreis";
+      for (const d of belege(b)) {
+        if (d.preisart === falsch && norm(d.lieferant) === norm(erg.lieferant) && d.nummer !== erg.angebotsnummer) await store.speichern({ ...d, preisart: "netto" });
+      }
     }
     if (sammelUm || sammelPreisSetzen) {
       const alt = store.get(sammel.id);

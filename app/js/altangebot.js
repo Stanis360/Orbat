@@ -42,9 +42,10 @@ const artikelNachName = (name) => {
 };
 
 // =====================================================================
-export async function einlesen({ vorgabe = "", fertig } = {}) {
+// dateien: schon gewählt (z.B. aus „Angebot einlesen“ umgeleitet, wenn es dein eigenes war)
+export async function einlesen({ vorgabe = "", fertig, dateien: vorher } = {}) {
   if (!(await bereitOderErklaeren())) return;
-  const dateien = await dateienWaehlen("application/pdf,image/*");
+  const dateien = vorher?.length ? vorher : await dateienWaehlen("application/pdf,image/*");
   if (!dateien.length) return;
   let zuletzt = null, uebernommen = 0;
   for (let i = 0; i < dateien.length; i++) {

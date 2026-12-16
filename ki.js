@@ -168,7 +168,10 @@ Gib jede Warenposition einzeln zurück:
   "netto" = Einkaufspreis des Fliesenlegers (Händler-/Wiederverkäuferpreis, Nettopreis nach SEINEM Rabatt; meist an den Fliesenleger-Betrieb adressiert).
   "listenpreis" = Listenpreise ohne Rabatt für den Endkunden (Bruttopreis, listino; oft an den Endkunden/Bauherrn adressiert).
   "rabattpreis" = Angebot für den Endkunden mit rabattierten Preisen (Listenpreis minus Kundenrabatt, Aktions-/Sonderpreis).
-  Achte auf Empfänger und Wörter wie "Netto", "Händlerpreis", "Listenpreis", "Rabatt". Auftragsbestätigungen, Lieferscheine und Rechnungen sind immer "netto".
+  Achte auf Empfänger und Wörter wie "Netto", "Händlerpreis", "Listenpreis", "Rabatt".
+  Steht im Kopf/Bauobjekt ausdrücklich, für wen der Preis ist, gilt DAS vor dem Empfänger (oft ist der Endkunde Empfänger und der Fliesenleger nur genannt):
+  "Fliesenlegerpreis", "Verlegerpreis", "Handwerkerpreis", "Händlerpreis", "Wiederverkäuferpreis", "Nettopreis", "prezzo posatore/rivenditore" → "netto";
+  "Kundenpreis", "Endkundenpreis", "Privatpreis", "prezzo cliente" → "listenpreis" (mit ausgewiesenem Kundenrabatt "rabattpreis"). Auftragsbestätigungen, Lieferscheine und Rechnungen sind immer "netto".
   Im Zweifel: an den Fliesenleger-Betrieb adressiert → "netto"; an den Endkunden adressiert → mit Rabatt "rabattpreis", ohne "listenpreis".
 - Lieferscheine haben oft keine Preise: dann einzelpreis_netto, rabatt_prozent und gesamt_netto = null.
 - Erfinde nichts; was fehlt, ist null. Auffälligkeiten (z.B. unleserlich, Preise inkl. MwSt.) kurz in "hinweise".
