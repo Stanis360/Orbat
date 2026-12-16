@@ -9,7 +9,13 @@ In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung ·
 
 **Funktionen**
 - **Baustellen** mit Kunde, Telefon (antippen ruft an), Adresse (öffnet die Karte), Status, Zeitraum und Notizen
-- **Maße** nach Raum/Bereich (L × B × H × Anzahl). Fläche (m²) und Volumen (m³) rechnet die App selbst aus.
+- **Maße** nach Raum/Bereich (L × B × H × Anzahl). Fläche (m²) und Volumen (m³) rechnet die App selbst aus. Oben steht die Summe (Boden, Wand, Abzüge, Sockel/Umfang, Silikon).
+- **📄 Maße ins Angebot** (Reiter Maße → „Ins Angebot“, oder im Angebot/in der Aufstellung „📐 Mengen aus den Maßen übernehmen“): Aus den Maßen werden Positionen mit Menge, ohne abzutippen.
+  - Die App schlägt je Art eine Position vor: **Boden** (m²), **Wand** (m², Fenster/Türen werden abgezogen), **Sockel** und **Silikon** (m). Die Arbeit kommt aus der Preisliste. Bei „Fliesen 60 × 60 cm“ & Co. nimmt sie das Format der Fliesen auf der Baustelle, sonst wählst du selbst.
+  - Je Position siehst du die Maße als Knöpfe zum An-/Abhaken, Menge, Kundenpreis und Betrag. Abdichtung, Material (mit **% Verschnitt**, Standard 10 %) oder anderes über „＋ Weitere Position“.
+  - **Je Raum eine eigene Zeile**, wenn du willst (z.B. „Fliesen 60 × 60 cm – Boden – Bad“), sonst zusammengefasst.
+  - Steht die Arbeit schon drin (diktiert, aus dem Plan oder vom letzten Mal), wird die Menge **ersetzt statt doppelt** gezählt. Ändern sich die Maße, einfach noch einmal übernehmen. Was du abgehakt hast (z.B. Fenster nicht abziehen), merkt sich die App.
+  - Angebot, Rechnung und Aufstellung nehmen dieselben Positionen.
 - **Grundriss zeichnen**: Wände, Fenster, Türen, Hilfslinien und Raumnamen. Die Längen erscheinen automatisch, und eine Wand lässt sich auch exakt per Zahl auf Länge bringen. Alles rastet im 10-cm-Raster und an vorhandenen Ecken ein. Zoomen geht mit zwei Fingern oder dem Mausrad, außerdem gibt es Rückgängig und den Export als Bild (PNG).
 - **Preisliste** (einmal anlegen, dann nur noch auswählen):
   - **Materialien** mit Einheit, Einkaufspreis, Kundenpreis, Kategorie, Lieferant und Artikelnummer. Fehlt der Kundenpreis, rechnet die App ihn automatisch aus Einkauf + Aufschlag aus (Standard 20 %, einstellbar).
@@ -281,6 +287,7 @@ start.sh             Startskript Mac/Linux
 app/index.html       Grundgerüst
 app/style.css        Design (inkl. Dark Mode, Druckansicht)
 app/js/app.js        Navigation, Baustellen-Liste, Baustelle (Info, Maße, Stunden, Pläne, Fotos), Bericht
+app/js/aufmass.js    Maße ins Angebot: Positionen mit Menge aus den Maßen (Boden, Wand, Sockel, Silikon …)
 app/js/store.js      Lokale Datenhaltung (IndexedDB), Löschmarken
 app/js/sync.js       Abgleich mit dem Server (Änderungen seit letzter Sequenznummer)
 app/js/grundriss.js  Grundriss-Editor (SVG)

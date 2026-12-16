@@ -6,6 +6,7 @@ import * as sync from "./sync.js";
 import { mailDialog } from "./senden.js";
 import { belegeKarte, belegeVerknuepfen } from "./belege.js";
 import { kontrolleKarte, kontrolleVerknuepfen } from "./kontrolle.js";
+import { insAngebot } from "./aufmass.js";
 import { $, esc, zahl, fmt, datum, heute, formular } from "./ui.js";
 
 export const ARTEN = { angebot: "Angebot", rechnung: "Rechnung", aufstellung: "Aufstellung" };
@@ -140,6 +141,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
         <button class="btn" id="pdf-ablegen" title="Nur als PDF in der Baustelle ablegen, ohne zu drucken">📁 PDF ablegen</button>
         <button class="btn" id="mail-senden" title="Als PDF per E-Mail an den Kunden senden">📧 Senden</button>
       </div>
+      ${store.von("mass", id).length ? `<button class="btn breit dok-masse" id="masse-rein" title="Mengen aus den Maßen der Baustelle als Positionen übernehmen">📐 Mengen aus den Maßen übernehmen</button>` : ""}
       <p class="leise klein" id="pdf-meldung">${pdfMeldung && pdfMeldung.id === id && pdfMeldung.art === art && Date.now() - pdfMeldung.zeit < 3 * 60000 ? esc(pdfMeldung.text) : "Beim Drucken wird automatisch ein PDF in der Baustelle abgelegt."}</p>
       ${firmaFehlt ? `<p class="warnbox">Deine Firmendaten fehlen noch (Name, Adresse, Steuernummer, Bank). <a class="link" href="#/einstellungen/firma">Jetzt eintragen</a></p>` : ""}
       ${kundeFehlt ? `<p class="warnbox">Beim Empfänger fehlt der Name des Kunden. <a class="link" href="#" id="kunde-fehlt">Jetzt eintragen</a></p>` : ""}
@@ -261,6 +263,8 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   dokEinpassen();
   belegeVerknuepfen(inhalt);
   kontrolleVerknuepfen(inhalt, b, () => ansicht(kopf, inhalt, id, art));
+  const masseRein = $("#masse-rein");
+  if (masseRein) masseRein.onclick = () => insAngebot(store.get(id), { fertig: () => ansicht(kopf, inhalt, id, art) });
   $("#dok-optionen").ontoggle = (e) => store.setMeta("dokOptionen", e.target.open);
 
   const form = $("#dok-form");

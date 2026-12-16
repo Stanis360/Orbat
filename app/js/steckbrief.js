@@ -15,7 +15,7 @@ const GRUPPEN = [
   ["abdichtung", "Abdichtung", (m) => /abdicht|dichtband|dichtecke|manschette|flüssigfolie|fluessigfolie|dichtschl/i.test(m.bezeichnung)],
   ["profile", "Profile", (m) => /profil|schiene|kante/i.test(m.bezeichnung)],
 ];
-const lieferantVon = (m) => (m.artikelId && store.get(m.artikelId)?.lieferant) || String(m.notiz || "").split(",")[0].trim().replace(/^aus Diktat$/i, "");
+const lieferantVon = (m) => (m.artikelId && store.get(m.artikelId)?.lieferant) || String(m.notiz || "").split(",")[0].trim().replace(/^aus (Diktat|Maßen)$/i, "");
 const chargen = (m) => String(m.charge || "").split(",").map((t) => t.trim()).filter(Boolean);
 
 export function steckbrief(b) {

@@ -6,6 +6,7 @@ import * as preise from "./preise.js";
 import * as dokument from "./dokument.js";
 import * as ki from "./ki.js";
 import { diktieren } from "./diktat.js";
+import * as aufmass from "./aufmass.js";
 import * as update from "./update.js";
 import * as offen from "./offen.js";
 import * as einstellungen from "./einstellungen.js";
@@ -251,7 +252,8 @@ function tabMasse(b, ziel) {
   const gruppen = new Map();
   for (const m of masse) { const k = m.bereich || "Allgemein"; if (!gruppen.has(k)) gruppen.set(k, []); gruppen.get(k).push(m); }
   ziel.innerHTML = `
-    <div class="knopfreihe oben"><button class="btn" id="ki-plan">📐 Plan auslesen (KI)</button></div>
+    <div class="knopfreihe oben"><button class="btn" id="ki-plan">📐 Plan auslesen (KI)</button>${masse.length ? `<button class="btn primaer" id="ins-angebot" title="Mengen aus den Maßen als Positionen ins Angebot / in die Aufstellung">📄 Ins Angebot</button>` : ""}</div>
+    ${aufmass.uebersicht(b.id) ? `<div class="karte summe klein"><b>Summe:</b> ${esc(aufmass.uebersicht(b.id))}</div>` : ""}
     <p class="leise klein">Maße in Metern. Fläche (L×B) und Volumen (L×B×H) werden automatisch berechnet. Aus einem Plan (Foto oder PDF) kann der KI-Assistent Boden, Wände und Umfang je Raum auslesen.</p>
     ${[...gruppen].map(([g, liste]) => `
       <h2>${esc(g)}</h2>
@@ -265,6 +267,8 @@ function tabMasse(b, ziel) {
   ziel.querySelectorAll("[data-id]").forEach((el) => (el.onclick = () => massBearbeiten(b, store.get(el.dataset.id))));
   $("#neu").onclick = () => massBearbeiten(b);
   $("#ki-plan").onclick = () => ki.planAuslesen(b);
+  const insAngebot = $("#ins-angebot");
+  if (insAngebot) insAngebot.onclick = () => aufmass.insAngebot(b, { fertig: () => { location.hash = `#/dok/${b.id}/angebot`; } });
 }
 
 async function massBearbeiten(b, m) {
