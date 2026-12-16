@@ -142,6 +142,8 @@ Oben rechts siehst du immer den Sync-Stand:
 > Verknüpfung zu `start-windows.bat` anlegen.
 
 Wenn beim ersten Start die Windows-Firewall fragt, wähle **„Private Netzwerke“ zulassen**.
+Lädt die App am Handy im WLAN trotzdem nicht („zu lange gedauert“), am PC in einer PowerShell **als Administrator**:
+`New-NetFirewallRule -DisplayName "Baustellen-App" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow -Profile Any`
 
 ### 2. Auf dem PC öffnen
 
@@ -158,6 +160,7 @@ sie zum Startbildschirm hinzufügen.
 
 ⚠️ **Einschränkung:** Bei einer `http://`-Adresse erlauben Handy-Browser keinen Offline-Speicher für die App selbst.
 Die **Daten** bleiben zwar auf dem Handy, aber unterwegs **startet die App nicht**, wenn der Server nicht erreichbar ist.
+**Abhilfe (Android/Chrome):** `chrome://flags` → „Insecure origins treated as secure“ → die Adresse (z.B. `http://192.168.178.59:8080`) eintragen → *Aktiviert* → Neu starten. Dann startet die App auch offline, und Diktieren (Mikrofon) geht.
 Ist die App schon offen, kannst du weiterarbeiten. Für den echten Einsatz auf der Baustelle nimm deshalb Variante B.
 
 #### Variante B – empfohlen: mit Tailscale (kostenlos, ca. 10 Min.)
