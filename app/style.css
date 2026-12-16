@@ -648,7 +648,7 @@ small.unterschrieben { color: var(--gruen); font-weight: 600; font-size: 12px; m
 
 /* Maße ins Angebot */
 .dok-masse { width: 100%; margin-top: 8px; }
-.aufmass .am-liste { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; }
+.aufmass .am-liste, .altangebot .am-liste { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; }
 .am-pos { border: 1px solid var(--linie); border-radius: 12px; padding: 8px 10px; background: var(--karte); }
 .am-pos.aus { opacity: .55; }
 .am-kopf { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 6px; align-items: center; }
@@ -676,3 +676,12 @@ small.unterschrieben { color: var(--gruen); font-weight: 600; font-size: 12px; m
 .am-formate { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
 .am-formate > span { font-size: 13px; color: var(--orange); font-weight: 600; margin-right: 2px; }
 .am-formate .chip { padding: 6px 12px; font-size: 14px; color: var(--text); }
+
+/* Alte Angebote einlesen */
+#altangebote { width: 100%; margin-top: 14px; }
+.altangebot h4 { margin: 14px 0 0; font-size: 15px; }
+.altangebot .am-werte input[name=menge] { width: 82px; }
+.altangebot .am-werte input[name=preis] { width: 92px; }
+.altangebot .am-werte input.am-me { width: 64px; }
+.altangebot .am-werte select { width: auto; }
+.altangebot .warn { color: var(--orange); font-weight: 600; }

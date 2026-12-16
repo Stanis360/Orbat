@@ -7,6 +7,7 @@ import * as dokument from "./dokument.js";
 import * as ki from "./ki.js";
 import { diktieren } from "./diktat.js";
 import * as aufmass from "./aufmass.js";
+import * as altangebot from "./altangebot.js";
 import * as update from "./update.js";
 import * as offen from "./offen.js";
 import * as einstellungen from "./einstellungen.js";
@@ -124,6 +125,7 @@ function ansichtListe() {
         </a>`;
       }).join("") || `<div class="leer">${suche ? "Nichts gefunden." : "Noch keine Baustellen.<br>Tippe auf <b>＋</b>, um die erste anzulegen."}</div>`}
     </div>
+    ${suche ? "" : `<button class="btn breit leise-btn" id="altangebote" title="Deine alten Angebote (PDF, z.B. aus dem Drive) einlesen – die Positionen kommen in die Baustelle">📄 Alte Angebote einlesen</button>`}
     <button class="fab" id="neu" aria-label="Neue Baustelle">＋</button>`;
   $("#suche").addEventListener("input", (e) => {
     sessionStorage.setItem("suche", e.target.value);
@@ -134,6 +136,8 @@ function ansichtListe() {
   inhalt.querySelectorAll("[data-filter]").forEach((b) => (b.onclick = async () => { await store.setMeta("filter", b.dataset.filter); ansichtListe(); }));
   $("#neu").onclick = () => baustelleBearbeiten();
   $("#diktieren").onclick = () => diktieren();
+  const alt = $("#altangebote");
+  if (alt) alt.onclick = () => altangebot.einlesen({ fertig: (id) => { location.hash = `#/dok/${id}/angebot`; } });
 }
 
 const baustelleFelder = (b) => [
@@ -181,7 +185,8 @@ function tabInfo(b, ziel) {
   const ART = { plan: "📐 Plan", angebot: "📄 Angebot" };
   const zeile = (l, v) => (v ? `<div class="zeile"><span class="leise">${l}</span><span>${v}</span></div>` : "");
   const angebot = b.angebotNr && `Nr. ${esc(b.angebotNr)}${b.angebotDatum ? " vom " + datum(b.angebotDatum) : ""} · ${b.angebotAntwort === "angenommen" || b.rechnungNr ? "angenommen" : b.angebotAntwort === "abgelehnt" ? "abgelehnt" : b.angebotGesendet ? "gesendet, keine Antwort" : "noch nicht gesendet"}`;
-  const rechnung = b.rechnungNr && `Nr. ${esc(b.rechnungNr)}${b.rechnungBetrag != null ? " · " + euro(b.rechnungBetrag) : ""} · ${b.bezahlt ? "bezahlt am " + datum(b.bezahlt) : `<b class="warn">offen</b> <button class="btn klein-btn" id="bezahlt">✓ Bezahlt</button>`}`;
+  const rechnung = b.rechnungNr ? `Nr. ${esc(b.rechnungNr)}${b.rechnungBetrag != null ? " · " + euro(b.rechnungBetrag) : ""} · ${b.bezahlt ? "bezahlt am " + datum(b.bezahlt) : `<b class="warn">offen</b> <button class="btn klein-btn" id="bezahlt">✓ Bezahlt</button>`}`
+    : b.keineRechnung && b.angebotAntwort === "angenommen" && "schon abgerechnet (vor der App)";
   const icon = (d) => (d.mime === "application/pdf" ? "📄" : /^image\//.test(d.mime || "") ? "🖼" : /^text\//.test(d.mime || "") ? "📝" : "📎");
   ziel.innerHTML = `
     ${vorschlaege.length ? `<div class="karte zu-pruefen">
@@ -220,7 +225,7 @@ function tabInfo(b, ziel) {
     ${unterschrift.unterschriftenKarte(b)}
     ${dateien.length ? `<h2>Anhänge (${dateien.length})</h2>
     <div class="karte liste-kompakt">${dateien.map((d) => `<div class="zeile datei" data-datei="${d.id}" role="button" tabindex="0">
-      <span class="datei-name">${icon(d)} ${esc(d.name)}<small class="leise">${esc([{ plan: "Plan", angebot: "Beleg vom Lieferanten", dokument: "Dokument" }[d.art], d.quelle && (d.quelle === "eingelesen" ? "eingelesen" : `aus ${d.quelle}`), d.datum && datum(d.datum), d.groesse && Math.round(d.groesse / 1024) + " KB"].filter(Boolean).join(" · "))}</small></span>
+      <span class="datei-name">${icon(d)} ${esc(d.name)}<small class="leise">${esc([{ plan: "Plan", angebot: "Beleg vom Lieferanten", altangebot: "Altes Angebot (eingelesen)", dokument: "Dokument" }[d.art], d.quelle && (d.quelle === "eingelesen" ? "eingelesen" : `aus ${d.quelle}`), d.datum && datum(d.datum), d.groesse && Math.round(d.groesse / 1024) + " KB"].filter(Boolean).join(" · "))}</small></span>
       <button class="mini" data-datei-weg="${d.id}" aria-label="Löschen">🗑</button>
     </div>`).join("")}</div>` : ""}
     <div class="knopfreihe"><a class="btn" href="#/bericht/${b.id}">🖨 Bericht / Leistungsnachweis</a>

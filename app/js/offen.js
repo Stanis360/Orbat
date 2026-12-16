@@ -25,7 +25,7 @@ function listen() {
       return { b, betrag: b.angebotBetrag ?? betraege(b).netto, seit, tage: tageSeit(seit) };
     })
     .sort((x, y) => (y.tage ?? 0) - (x.tage ?? 0));
-  const ohneRechnung = alle.filter((b) => b.status === "fertig" && !b.rechnungNr)
+  const ohneRechnung = alle.filter((b) => b.status === "fertig" && !b.rechnungNr && !b.keineRechnung)
     .map((b) => ({ b, betrag: betraege(b).netto }))
     .filter((x) => x.betrag > 0);
   const rechnungen = alle.filter((b) => b.rechnungNr && !b.bezahlt)

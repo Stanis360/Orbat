@@ -17,6 +17,11 @@ In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung ·
   - Steht die Arbeit schon drin (diktiert, aus dem Plan oder vom letzten Mal), wird die Menge **ersetzt statt doppelt** gezählt. Ändern sich die Maße, einfach noch einmal übernehmen. Was du abgehakt hast (z.B. Fenster nicht abziehen), merkt sich die App.
   - **Silikon, Acryl, Schiene, Jolly, Sockel, Profile, Stufen** zählen als Länge (m), auch wenn beim Maß zwei Werte stehen (gerechnet wird Länge × Anzahl). Passt eine Arbeit in Metern vom Namen her (z.B. Maß „Acryl“ ↔ „Acrylfugen“), kommt sie gleich als Position dazu.
   - Angebot, Rechnung und Aufstellung nehmen dieselben Positionen.
+- **📄 Alte Angebote einlesen** (Startseite ganz unten, oder im leeren Angebot einer Baustelle): Deine eigenen alten Angebote (PDF, z.B. aus dem Google Drive – am Handy über „Durchsuchen“ → Drive) liest die KI aus. Mehrere auf einmal gehen auch.
+  - Die App sucht die **Baustelle am Namen/an der Adresse des Kunden**. Gibt es sie noch nicht, wird sie neu angelegt (mit Kunde, Adresse, Telefon, E-Mail). Bei einer bestehenden Baustelle kann sie Fehlendes ergänzen.
+  - Vor dem Übernehmen prüfst du alles: Nummer, Datum, Einleitung und jede Position (Text, Menge, Einheit, Preis, Material/Arbeit). Alternativ-/Optionalpositionen sind nicht angehakt. Unten steht die Summe und ob sie mit dem Angebot übereinstimmt.
+  - **Wie steht es um das Angebot?** Offen (kommt bei „Was ist offen?“ zum Nachfassen), angenommen, erledigt/abgerechnet (Baustelle fertig, taucht nicht bei „ohne Rechnung“ auf) oder abgelehnt. Jüngere Angebote (bis 45 Tage) stehen auf „offen“, ältere auf „erledigt“.
+  - Das PDF wird bei der Baustelle abgelegt (Anhänge). Dasselbe Angebot noch einmal einlesen zählt nicht doppelt – die App warnt und hakt nichts an. Die Nummer neuer Angebote zählt nach der höchsten eingelesenen weiter.
 - **Grundriss zeichnen**: Wände, Fenster, Türen, Hilfslinien und Raumnamen. Die Längen erscheinen automatisch, und eine Wand lässt sich auch exakt per Zahl auf Länge bringen. Alles rastet im 10-cm-Raster und an vorhandenen Ecken ein. Zoomen geht mit zwei Fingern oder dem Mausrad, außerdem gibt es Rückgängig und den Export als Bild (PNG).
 - **Preisliste** (einmal anlegen, dann nur noch auswählen):
   - **Materialien** mit Einheit, Einkaufspreis, Kundenpreis, Kategorie, Lieferant und Artikelnummer. Fehlt der Kundenpreis, rechnet die App ihn automatisch aus Einkauf + Aufschlag aus (Standard 20 %, einstellbar).
@@ -289,6 +294,7 @@ app/index.html       Grundgerüst
 app/style.css        Design (inkl. Dark Mode, Druckansicht)
 app/js/app.js        Navigation, Baustellen-Liste, Baustelle (Info, Maße, Stunden, Pläne, Fotos), Bericht
 app/js/aufmass.js    Maße ins Angebot: Positionen mit Menge aus den Maßen (Boden, Wand, Sockel, Silikon …)
+app/js/altangebot.js Alte eigene Angebote (PDF) einlesen: Baustelle finden/anlegen, Positionen prüfen und übernehmen
 app/js/store.js      Lokale Datenhaltung (IndexedDB), Löschmarken
 app/js/sync.js       Abgleich mit dem Server (Änderungen seit letzter Sequenznummer)
 app/js/grundriss.js  Grundriss-Editor (SVG)

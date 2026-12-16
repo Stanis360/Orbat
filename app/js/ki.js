@@ -36,6 +36,18 @@ export async function schluesselSpeichern(apiKey) {
 }
 
 // ---------- Hilfen ----------
+// Mehrere Dateien auf einmal (z.B. alte Angebote aus dem Drive)
+export function dateienWaehlen(accept) {
+  return new Promise((fertig) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = accept;
+    input.multiple = true;
+    input.onchange = () => fertig([...input.files]);
+    input.click();
+  });
+}
+
 function dateiWaehlen(accept) {
   return new Promise((fertig) => {
     const input = document.createElement("input");
@@ -71,7 +83,7 @@ function warten(text) {
   return { abgebrochen: () => abgebrochen, schliessen: () => dialog.open && dialog.close() };
 }
 
-async function bereitOderErklaeren() {
+export async function bereitOderErklaeren() {
   const s = await status();
   if (!s) { alert("Der Server zu Hause ist gerade nicht erreichbar. Der KI-Assistent läuft über den Server – bitte später noch einmal (PC an, Tailscale/WLAN verbunden)."); return false; }
   if (!s.paket) { alert("Auf dem PC fehlt noch das KI-Paket. Bitte den Server einmal mit start-windows.bat neu starten (der PC braucht dafür Internet)."); return false; }
@@ -83,8 +95,8 @@ async function bereitOderErklaeren() {
 }
 
 // ablage: bekommt die vorbereitete Datei (zum späteren Ablegen bei der Baustelle)
-async function auswerten(pfad, datei, extra = {}, ablage = null) {
-  const w = warten(pfad.endsWith("plan") ? "Plan wird ausgelesen …" : "Dokument wird eingelesen …");
+export async function auswerten(pfad, datei, extra = {}, ablage = null, titel = "") {
+  const w = warten(titel || (pfad.endsWith("plan") ? "Plan wird ausgelesen …" : "Dokument wird eingelesen …"));
   try {
     const vorbereitet = await vorbereiten(datei);
     if (ablage) Object.assign(ablage, vorbereitet);
