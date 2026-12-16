@@ -99,6 +99,17 @@ export function verknuepfen() {
       knopf.disabled = false;
     }
   };
+  // Die App-Dateien kommen vom Gerät: erst neu laden, wenn die neue Version komplett da ist
+  async function neueVersionAbwarten() {
+    const sw = navigator.serviceWorker;
+    const reg = await sw?.getRegistration().catch(() => null);
+    if (!reg) return pause(800);
+    await new Promise((fertig) => {
+      const t = setTimeout(fertig, 120000);
+      sw.addEventListener("controllerchange", () => { clearTimeout(t); fertig(); }, { once: true });
+      reg.update().then(() => { if (!reg.installing && !reg.waiting) { clearTimeout(t); fertig(); } }, () => { clearTimeout(t); fertig(); });
+    });
+  }
   $("#update-installieren").onclick = async (e) => {
     if (!confirm("Update jetzt installieren?\n\nDer Server zu Hause startet dabei kurz neu (meist unter einer Minute). Deine Daten bleiben unverändert.")) return;
     e.currentTarget.hidden = true;
@@ -118,8 +129,8 @@ export function verknuepfen() {
       await pause(2000);
       const s = await status(true);
       if (s && s.start !== vorher) {
-        anzeigen(s, "✓ Update fertig – die App wird neu geladen …");
-        await pause(800);
+        anzeigen(s, "✓ Update fertig – die neue Version wird aufs Gerät geladen …");
+        await neueVersionAbwarten();
         location.reload();
         return;
       }

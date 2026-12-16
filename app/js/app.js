@@ -591,5 +591,16 @@ dialog.addEventListener("close", nachholen);
   sync.starten();
   // Gibt es eine neue Version? Dann auf der Startseite einen Hinweis zeigen
   update.status().then((s) => { if (s?.verfuegbar) { if (/^#?\/?$/.test(location.hash)) zeigen(); else navAktualisieren(location.hash.split("/")[1] || ""); } });
-  if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    const hatteVersion = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+    // Neue Version ist komplett auf dem Gerät → neu laden, sobald gerade nichts offen ist (sonst beim nächsten Seitenwechsel)
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hatteVersion) return; // erste Einrichtung – läuft schon die neueste
+      const frei = !aktuellerEditor && !offenerBetrachter && !dialog.open && !document.querySelector(".dok-betrachter")
+        && !document.activeElement?.matches?.("input, textarea, select");
+      if (frei) location.reload();
+      else window.addEventListener("hashchange", () => location.reload(), { once: true });
+    });
+  }
 })();
