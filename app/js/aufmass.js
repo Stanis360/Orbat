@@ -22,6 +22,7 @@ const BODEN = /boden|fu(ß|ss)boden|estrich|terrasse|balkon/i;
 const WAND = /wand|wände|waende|spiegel/i;
 export const ZWECKE = { boden: "Boden", wand: "Wand", sockel: "Sockel", silikon: "Silikon", abdichtung: "Abdichtung" };
 // Welche Maße zu welcher Position gehören (Vorauswahl – im Fenster änderbar)
+const ZWECK_TYP = { boden: "m2", wand: "m2", abdichtung: "m2", sockel: "m", silikon: "m" };
 const PASST = { boden: ["boden"], wand: ["wand", "abzug"], sockel: ["sockel", "umfang"], silikon: ["silikon"], abdichtung: ["abdichtung"] };
 
 const FLIESEN_ARBEIT = /fliese|verleg|format/i;
@@ -29,6 +30,7 @@ const NICHT_VERLEGEN = /abdicht|grundier|podest|stufe|sockel|silikon|spachtel|au
 // Fliesenformat aus dem Text, Seiten sortiert: „60 × 120 cm“ und „120x60“ → „60x120“
 const FORMAT = /(\d{1,3}(?:[.,]\d)?)\s*[x×\/*]\s*(\d{1,3}(?:[.,]\d)?)/i;
 const formatVon = (t) => { const f = FORMAT.exec(t || ""); return f ? [zahl(f[1]), zahl(f[2])].sort((a, b) => a - b).join("x") : ""; };
+const formateIn = (t) => [...String(t || "").matchAll(new RegExp(FORMAT.source, "gi"))].map((f) => [zahl(f[1]), zahl(f[2])].sort((a, b) => a - b).join("x"));
 
 // Wofür ist eine Arbeit (am Namen erkannt)?
 function zweckVon(text) {
@@ -109,9 +111,11 @@ export function insAngebot(b, { fertig } = {}) {
   const textVon = (a, zweck) => !a ? "" : a.name + ((zweck === "boden" || zweck === "wand") && zweckVon(a.name) !== zweck ? ` – ${ZWECKE[zweck]}` : "");
   const ohneRaum = (m) => (m.massRaum && m.bezeichnung?.endsWith(` – ${m.massRaum}`) ? m.bezeichnung.slice(0, -(m.massRaum.length + 3)) : m.bezeichnung);
 
+  // Maße zur Einheit der Arbeit; ohne Arbeit nach dem Zweck (Boden/Wand m², Sockel/Silikon m)
+  const typVon = (a, zweck) => (a ? einheitTyp(a.einheit) : ZWECK_TYP[zweck] || "");
   const neueZeile = ({ zweck = "", aid = "", bestand = [], an } = {}) => {
     const a = store.get(aid);
-    const typ = einheitTyp(a?.einheit);
+    const typ = typVon(a, zweck);
     const alt = bestand[0];
     const z = {
       zweck, aid, bestand, ersetzen: true,
@@ -120,7 +124,7 @@ export function insAngebot(b, { fertig } = {}) {
       vk: alt && zahl(alt.vk) != null ? zahl(alt.vk) : zahl(a?.vk),
       zuschlag: alt?.zuschlag ?? (a && preise.artikelArt(a) === "material" ? zahl(store.getMeta("verschnitt", "10")) : null),
       // Einheit ohne Maße (z.B. Stk, pauschal): bisherige Menge stehen lassen
-      menge: !typ && alt ? zahl(alt.menge) : null, mengeHand: !typ && !!alt,
+      menge: a && !typ && alt ? zahl(alt.menge) : null, mengeHand: !!a && !typ && !!alt,
       an: an || standardAn(zweck, typ),
     };
     // Beim letzten Mal ab- oder zugewählte Maße wieder so übernehmen
@@ -153,7 +157,13 @@ export function insAngebot(b, { fertig } = {}) {
     || ((zweck === "boden" || zweck === "wand") && !zweckVon(name) && FLIESEN_ARBEIT.test(name) && !NICHT_VERLEGEN.test(name));
   const formate = (zweck) => {
     const l = material.filter(istFliese), eigene = l.filter((m) => zweckVon(m.bezeichnung) === zweck);
-    return new Set((eigene.length ? eigene : l.filter((m) => !zweckVon(m.bezeichnung))).map((m) => formatVon(m.bezeichnung)).filter(Boolean));
+    const fo = new Set((eigene.length ? eigene : l.filter((m) => !zweckVon(m.bezeichnung))).map((m) => formatVon(m.bezeichnung)).filter(Boolean));
+    if (fo.size) return fo;
+    // Sonst aus dem Text der Maße („Boden 60x60“, Notiz) und der Baustelle (Notiz, Steckbrief)
+    const ids = new Set(teile.filter((t) => t.art === zweck).map((t) => t.id));
+    const texte = store.von("mass", b.id).filter((m) => ids.has(m.id)).map((m) => `${m.bezeichnung || ""} ${m.notiz || ""}`);
+    for (const t of [b.notiz, b.steckbriefNotiz, b.angebotText]) if (t && (!zweckVon(t) || zweckVon(t) === zweck)) texte.push(t);
+    return new Set(texte.flatMap(formateIn));
   };
   for (const zweck of Object.keys(ZWECKE)) {
     if (zeilen.some((z) => z.zweck === zweck)) continue;
@@ -184,7 +194,7 @@ export function insAngebot(b, { fertig } = {}) {
   // ---------- Rechnen ----------
   const artikelVon = (z) => store.get(z.aid) || null;
   const rechnen = (z) => {
-    const a = artikelVon(z), typ = einheitTyp(a?.einheit);
+    const a = artikelVon(z), typ = typVon(a, z.zweck);
     const faktor = 1 + (zahl(z.zuschlag) || 0) / 100;
     const gew = typ ? teile.filter((t) => t.typ === typ && z.an.has(t.id)) : [];
     const raeume = new Map();
@@ -202,23 +212,34 @@ export function insAngebot(b, { fertig } = {}) {
   };
 
   // ---------- Anzeigen ----------
-  const optionen = (aid) => {
-    const gruppe = (titel, l) => (l.length ? `<optgroup label="${titel}">${l.map((a) => `<option value="${a.id}" ${a.id === aid ? "selected" : ""}>${esc(a.name)}${a.einheit ? ` (${esc(a.einheit)})` : ""}</option>`).join("")}</optgroup>` : "");
-    return `<option value="">– Arbeit aus der Preisliste wählen –</option>${gruppe("Arbeit", arbeiten)}${gruppe("Material", artikel.filter((a) => preise.artikelArt(a) !== "arbeit"))}`;
+  const passendFuer = (zweck) => (zweck ? arbeiten.filter((a) => einheitTyp(a.einheit) === ZWECK_TYP[zweck] && fuerZweck(a.name, zweck)) : []);
+  const optionen = (z) => {
+    const gruppe = (titel, l) => (l.length ? `<optgroup label="${titel}">${l.map((a) => `<option value="${a.id}" ${a.id === z.aid ? "selected" : ""}>${esc(a.name)}${a.einheit ? ` (${esc(a.einheit)})` : ""}</option>`).join("")}</optgroup>` : "");
+    const passend = passendFuer(z.zweck);
+    return `<option value="">– ${z.zweck ? "Welche Arbeit? Bitte wählen" : "Arbeit aus der Preisliste wählen"} –</option>${gruppe("Passt dazu", passend)}`
+      + `${gruppe(passend.length ? "Weitere Arbeiten" : "Arbeit", arbeiten.filter((a) => !passend.includes(a)))}${gruppe("Material", artikel.filter((a) => preise.artikelArt(a) !== "arbeit"))}`;
+  };
+  // Boden/Wand ohne gewählte Arbeit: Fliesenformate zum Antippen
+  const formatKnoepfe = (z) => {
+    if (z.aid || !["boden", "wand"].includes(z.zweck)) return "";
+    const l = passendFuer(z.zweck);
+    return l.length ? `<div class="am-formate"><span>Welche Fliesen?</span>${l.map((a) => `<button type="button" class="chip" data-wahl="${a.id}">${esc(a.name.replace(/^Fliesen\s+/i, ""))}</button>`).join("")}</div>` : "";
   };
   const zeileHtml = (z, i) => {
     const r = rechnen(z);
     const chips = r.typ ? teile.filter((t) => t.typ === r.typ) : [];
     return `
-      <div class="am-pos ${z.aktiv ? "" : "aus"}" data-i="${i}">
+      <div class="am-pos ${z.aktiv || !z.aid ? "" : "aus"}" data-i="${i}">
+        ${ZWECKE[z.zweck] ? `<div class="am-zweck">${ZWECKE[z.zweck]}</div>` : ""}
         <div class="am-kopf">
           <input type="checkbox" name="aktiv" ${z.aktiv ? "checked" : ""} aria-label="übernehmen">
-          <select name="aid" aria-label="Arbeit">${optionen(z.aid)}</select>
+          <select name="aid" aria-label="Arbeit">${optionen(z)}</select>
         </div>
+        ${formatKnoepfe(z)}
         <input class="am-text" name="text" value="${esc(z.text)}" placeholder="Text im Angebot" aria-label="Text im Angebot">
         <div class="am-werte">
           <label>Menge <input name="menge" inputmode="decimal" value="${feldZahl(r.menge, 2)}" ${r.teilen ? "readonly" : ""}></label>
-          <span class="am-einheit">${esc(r.a?.einheit || "")}</span>
+          <span class="am-einheit">${esc(r.a?.einheit || { m2: "m²", m: "m" }[r.typ] || "")}</span>
           <label>× € <input name="vk" inputmode="decimal" value="${preisFeld(zahl(z.vk))}" placeholder="Preis"></label>
           ${r.typ && r.a && (preise.artikelArt(r.a) === "material" || zahl(z.zuschlag)) ? `<label title="Zuschlag, z.B. Verschnitt bei Fliesen">+ <input name="zuschlag" inputmode="decimal" value="${feldZahl(zahl(z.zuschlag))}" placeholder="0"> % Verschnitt</label>` : ""}
           <b class="am-betrag" data-betrag></b>
@@ -246,7 +267,7 @@ export function insAngebot(b, { fertig } = {}) {
     el.querySelector("[data-betrag]").textContent = r.menge != null && vk != null ? `= ${euro(r.menge * vk)}` : "";
     const raum = r.teilen ? [...r.raeume].filter(([, v]) => v > 0).map(([k, v]) => `${k || "ohne Raum"} ${fmt(v)}`).join(" · ") : "";
     const hin = [
-      !r.a && (z.zweck === "boden" || z.zweck === "wand" ? "Arbeit zum Fliesenformat wählen" : "Arbeit aus der Preisliste wählen"),
+      !r.a && (z.zweck === "boden" || z.zweck === "wand" ? "Fliesenformat antippen oder oben die Arbeit wählen – dann kommt die Zeile ins Angebot" : "Arbeit aus der Preisliste wählen"),
       r.a && !r.typ && `Einheit „${r.a.einheit || "–"}“ – Menge bitte selbst eintragen`,
       r.typ && !r.gew.length && "Kein Maß angehakt",
       raum && `je Raum: ${raum}`,
@@ -255,7 +276,7 @@ export function insAngebot(b, { fertig } = {}) {
     ].filter(Boolean);
     const h = el.querySelector("[data-hinweis]");
     h.textContent = hin.join(" · ");
-    h.classList.toggle("unsicher", z.aktiv && (!r.a || !(r.menge > 0)));
+    h.classList.toggle("unsicher", !r.a || (z.aktiv && !(r.menge > 0)));
     const be = el.querySelector("[data-bestand]");
     if (be) {
       const summe = z.bestand.reduce((s, m) => s + (zahl(m.menge) || 0), 0);
@@ -302,21 +323,29 @@ export function insAngebot(b, { fertig } = {}) {
     const [z, i] = zeileVon(e);
     if (!z) return;
     const n = e.target.name;
-    if (n === "aktiv") { z.aktiv = e.target.checked; e.target.closest(".am-pos").classList.toggle("aus", !z.aktiv); aktualisieren(z, i); }
+    if (n === "aktiv") { z.aktiv = e.target.checked; e.target.closest(".am-pos").classList.toggle("aus", !z.aktiv && !!z.aid); aktualisieren(z, i); }
     else if (n === "ersetzen") { z.ersetzen = e.target.checked; aktualisieren(z, i); }
     else if (n === "teil") { e.target.checked ? z.an.add(e.target.value) : z.an.delete(e.target.value); z.mengeHand = false; aktualisieren(z, i); }
-    else if (n === "aid") {
-      // Andere Arbeit: Text, Preis, Einheit und bisherige Zeilen neu
-      const a = store.get(e.target.value);
-      z.bestand.forEach((m) => genommen.delete(m.id));
-      const zweck = z.zweck || zweckVon(a?.name);
-      const neu = neueZeile({ zweck, aid: a?.id || "", bestand: bestandFuer(a?.id, zweck) });
-      if (z.textHand) { neu.text = z.text; neu.textHand = true; }
-      neu.aktiv = !!a;
-      zeilen[i] = neu;
-      zeichnen();
-    }
+    else if (n === "aid") waehlen(i, e.target.value);
   });
+  form.addEventListener("click", (e) => {
+    const k = e.target.closest("[data-wahl]");
+    if (!k) return;
+    const [, i] = zeileVon(e);
+    waehlen(i, k.dataset.wahl);
+  });
+  // Andere Arbeit: Text, Preis, Einheit und bisherige Zeilen neu – angehakte Maße bleiben, wenn die Einheit passt
+  const waehlen = (i, aid) => {
+    const z = zeilen[i], a = store.get(aid);
+    z.bestand.forEach((m) => genommen.delete(m.id));
+    const zweck = z.zweck || zweckVon(a?.name);
+    const neu = neueZeile({ zweck, aid: a?.id || "", bestand: bestandFuer(a?.id, zweck) });
+    if (typVon(a, zweck) === typVon(artikelVon(z), z.zweck) && !neu.bestand.some((m) => m.ausMassen)) neu.an = z.an;
+    if (z.textHand) { neu.text = z.text; neu.textHand = true; }
+    neu.aktiv = !!a;
+    zeilen[i] = neu;
+    zeichnen();
+  };
   $("[data-neu]", form).onclick = () => {
     zeilen.push(neueZeile());
     zeichnen();
@@ -333,7 +362,7 @@ export function insAngebot(b, { fertig } = {}) {
     if (ohne) { alert("Bei einer Position fehlt noch die Arbeit aus der Preisliste. Bitte wählen oder den Haken wegnehmen."); return; }
     const leer = akt.find((z) => !posten(z).some((x) => x.menge > 0));
     if (leer) { alert(`Bei „${leer.text || artikelVon(leer)?.name}“ ist die Menge 0. Bitte Maße anhaken, Menge eintragen oder den Haken wegnehmen.`); return; }
-    if (!akt.length) { dialog.close(); return; }
+    if (!akt.length) { alert("Noch keine Position ausgewählt. Bitte bei Boden/Wand das Fliesenformat antippen (oder die Arbeit wählen)."); return; }
     laeuft = true;
     for (const z of akt) {
       const a = artikelVon(z), r = rechnen(z);
