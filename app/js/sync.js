@@ -75,6 +75,57 @@ async function fotosAbgleichen() {
   }
 }
 
+// ---------- Belege und Pläne aufs Handy ----------
+// Die Dateien der offenen Baustellen (laufende zuerst, neueste zuerst) kommen beim Abgleich zu Hause
+// mit aufs Gerät – auf der Baustelle gehen sie dann auch ohne Verbindung auf. Fertige Baustellen
+// werden wieder freigeräumt. Standard: an auf Handy/Tablet, aus am PC (der ist ja zu Hause).
+const DATEI_MAX = 25 * 1024 * 1024;
+const DATEIEN_GESAMT = 300 * 1024 * 1024;
+export const dateienOffline = () => store.getMeta("dateienOffline", matchMedia("(pointer: coarse)").matches);
+export let dateienDa = new Set(); // was zuletzt auf dem Gerät lag (für die Anzeige)
+
+export function gewuenschteDateien() {
+  const offen = new Map(store.liste("baustelle", (b) => b.status !== "fertig").map((b) => [b.id, b]));
+  const rang = (d) => (offen.get(d.baustelleId).status === "laufend" ? 0 : 1);
+  let summe = 0;
+  return store.liste("datei", (d) => offen.has(d.baustelleId) && /^(application\/pdf|image\/(jpeg|png|webp|gif)|text\/plain)/.test(d.mime || "") && (d.groesse || 0) <= DATEI_MAX)
+    .sort((x, y) => rang(x) - rang(y) || (y.datum || "").localeCompare(x.datum || "") || y.updatedAt - x.updatedAt)
+    .filter((d) => (summe += d.groesse || 0) <= DATEIEN_GESAMT);
+}
+
+let dateienLaufen = false;
+export async function dateienAbgleichen() {
+  if (dateienLaufen) return;
+  dateienLaufen = true;
+  try {
+    const da = await store.dateienAufGeraet();
+    const soll = dateienOffline() ? gewuenschteDateien() : [];
+    const sollIds = new Set(soll.map((d) => d.id));
+    for (const id of da) if (!sollIds.has(id)) { await store.dateiEntfernen(id); da.delete(id); }
+    dateienDa = da;
+    const fehlend = soll.filter((d) => !da.has(d.id));
+    if (fehlend.length) navigator.storage?.persist?.().catch(() => {}); // Handy soll sie nicht von selbst wegräumen
+    let n = 0;
+    for (const d of fehlend) {
+      setzen({ fotos: `Belege aufs Gerät ${++n}/${fehlend.length}` });
+      try {
+        const res = await roh("/api/datei/" + d.id, {}, 120000);
+        if (!res.ok) continue; // z.B. auf dem Server nicht (mehr) vorhanden
+        await store.dateiSpeichern(d.id, await res.blob());
+        da.add(d.id);
+      } catch (e) {
+        if (e.name === "AbortError" || e instanceof TypeError) break; // Verbindung weg – beim nächsten Sync weiter
+        if (e.name === "QuotaExceededError") break; // Speicher voll
+      }
+    }
+  } catch {
+    // beim nächsten Sync noch einmal
+  } finally {
+    dateienLaufen = false;
+    setzen({ fotos: "" });
+  }
+}
+
 async function anfrage(pfad, daten, ms = 8000) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
@@ -118,7 +169,7 @@ export async function jetzt() {
     await store.setMeta("zuletztSync", zuletzt.toISOString());
     setzen({ zustand: "ok", text: "Synchronisiert", zuletzt });
     // Fotos in voller Größe danach im Hintergrund – blockiert den Daten-Sync nicht
-    fotosAbgleichen();
+    fotosAbgleichen().then(dateienAbgleichen);
   } catch (e) {
     setzen({
       zustand: "offline",
@@ -139,6 +190,7 @@ export function bald() {
 export function starten() {
   const z = store.getMeta("zuletztSync");
   if (z) status.zuletzt = new Date(z);
+  store.dateienAufGeraet().then((da) => (dateienDa = da)).catch(() => {});
   store.beiAenderung((quelle) => { if (quelle === "lokal") bald(); });
   window.addEventListener("online", jetzt);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) jetzt(); });

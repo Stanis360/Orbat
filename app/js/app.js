@@ -225,7 +225,7 @@ function tabInfo(b, ziel) {
     ${unterschrift.unterschriftenKarte(b)}
     ${dateien.length ? `<h2>Anhänge (${dateien.length})</h2>
     <div class="karte liste-kompakt">${dateien.map((d) => `<div class="zeile datei" data-datei="${d.id}" role="button" tabindex="0">
-      <span class="datei-name">${icon(d)} ${esc(d.name)}<small class="leise">${esc([{ plan: "Plan", angebot: "Beleg vom Lieferanten", altangebot: "Altes Angebot (eingelesen)", dokument: "Dokument" }[d.art], d.quelle && (d.quelle === "eingelesen" ? "eingelesen" : `aus ${d.quelle}`), d.datum && datum(d.datum), d.groesse && Math.round(d.groesse / 1024) + " KB"].filter(Boolean).join(" · "))}</small></span>
+      <span class="datei-name">${icon(d)} ${esc(d.name)}<small class="leise">${esc([{ plan: "Plan", angebot: "Beleg vom Lieferanten", altangebot: "Altes Angebot (eingelesen)", dokument: "Dokument" }[d.art], d.quelle && (d.quelle === "eingelesen" ? "eingelesen" : `aus ${d.quelle}`), d.datum && datum(d.datum), d.groesse && Math.round(d.groesse / 1024) + " KB"].filter(Boolean).join(" · "))}${sync.dateienOffline() && sync.dateienDa.has(d.id) ? ` · <span class="auf-geraet" title="Geht auch ohne Verbindung auf">📱 auf dem Gerät</span>` : ""}</small></span>
       <button class="mini" data-datei-weg="${d.id}" aria-label="Löschen">🗑</button>
     </div>`).join("")}</div>` : ""}
     <div class="knopfreihe"><a class="btn" href="#/bericht/${b.id}">🖨 Bericht / Leistungsnachweis</a>

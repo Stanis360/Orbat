@@ -22,6 +22,8 @@ In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung ·
   - Vor dem Übernehmen prüfst du alles: Nummer, Datum, Einleitung und jede Position (Text, Menge, Einheit, Preis, Material/Arbeit). Alternativ-/Optionalpositionen sind nicht angehakt. Unten steht die Summe und ob sie mit dem Angebot übereinstimmt.
   - **Wie steht es um das Angebot?** Offen (kommt bei „Was ist offen?“ zum Nachfassen), angenommen, erledigt/abgerechnet (Baustelle fertig, taucht nicht bei „ohne Rechnung“ auf) oder abgelehnt. Jüngere Angebote (bis 45 Tage) stehen auf „offen“, ältere auf „erledigt“.
   - Das PDF wird bei der Baustelle abgelegt (Anhänge). Dasselbe Angebot noch einmal einlesen zählt nicht doppelt – die App warnt und hakt nichts an. Die Nummer neuer Angebote zählt nach der höchsten eingelesenen weiter.
+- **📄 Dokumente am Handy ansehen**: Belege, Pläne, PDFs und Bilder einer Baustelle gehen am Handy direkt in der App auf (ohne Download, ohne andere App). Zoomen mit zwei Fingern, Doppeltippen oder ＋/−, mehrseitige PDFs zum Durchscrollen („Seite 2 / 5“). Die Zurück-Taste schließt die Ansicht. Oben ⬇ zum Herunterladen bzw. Öffnen mit einer anderen App, ⤴ zum Teilen (WhatsApp, E-Mail …).
+  - **Offline auf der Baustelle:** Beim Abgleich zu Hause kommen die Belege, Pläne und PDFs der **offenen Baustellen** (laufende zuerst) automatisch mit aufs Handy – auf der Baustelle gehen sie dann auch ohne Verbindung auf. Im Reiter Info steht dann „📱 auf dem Gerät“. Fertige Baustellen werden wieder freigeräumt (max. 25 MB je Datei, 300 MB insgesamt). Ein-/ausschalten: Einstellungen → Synchronisation. Am PC bleibt es aus (der ist ja zu Hause).
 - **Grundriss zeichnen**: Wände, Fenster, Türen, Hilfslinien und Raumnamen. Die Längen erscheinen automatisch, und eine Wand lässt sich auch exakt per Zahl auf Länge bringen. Alles rastet im 10-cm-Raster und an vorhandenen Ecken ein. Zoomen geht mit zwei Fingern oder dem Mausrad, außerdem gibt es Rückgängig und den Export als Bild (PNG).
 - **Preisliste** (einmal anlegen, dann nur noch auswählen):
   - **Materialien** mit Einheit, Einkaufspreis, Kundenpreis, Kategorie, Lieferant und Artikelnummer. Fehlt der Kundenpreis, rechnet die App ihn automatisch aus Einkauf + Aufschlag aus (Standard 20 %, einstellbar).
@@ -295,6 +297,8 @@ app/style.css        Design (inkl. Dark Mode, Druckansicht)
 app/js/app.js        Navigation, Baustellen-Liste, Baustelle (Info, Maße, Stunden, Pläne, Fotos), Bericht
 app/js/aufmass.js    Maße ins Angebot: Positionen mit Menge aus den Maßen (Boden, Wand, Sockel, Silikon …)
 app/js/altangebot.js Alte eigene Angebote (PDF) einlesen: Baustelle finden/anlegen, Positionen prüfen und übernehmen
+app/js/anzeige.js    Dokument-Ansicht am Handy (PDF über pdf.js, Bilder, Text) mit Zoomen
+app/vendor/pdfjs/    pdf.js 4.10.38 (Mozilla, Apache-Lizenz) zum Anzeigen von PDFs
 app/js/store.js      Lokale Datenhaltung (IndexedDB), Löschmarken
 app/js/sync.js       Abgleich mit dem Server (Änderungen seit letzter Sequenznummer)
 app/js/grundriss.js  Grundriss-Editor (SVG)

@@ -95,6 +95,7 @@ export async function loeschen(id) {
   recs.forEach((r) => mem.set(r.id, r));
   await schreiben(recs);
   for (const r of recs) if (r.typ === "foto") await fotoEntfernen(r.id);
+  for (const r of recs) if (r.typ === "datei") await dateiEntfernen(r.id).catch(() => {});
   melden("lokal");
 }
 
@@ -116,6 +117,23 @@ export async function fotoHochgeladen(id) {
 async function fotoEntfernen(id) {
   await req(db.transaction("blobs", "readwrite").objectStore("blobs").delete(id));
   if (getMeta("fotoUpload", []).includes(id)) await fotoHochgeladen(id);
+}
+
+// ---------- Belege, Pläne, PDFs als Kopie auf dem Gerät (für die Baustelle ohne Verbindung) ----------
+// Liegen bei den Fotos, mit "d:" vor der id. Der Inhalt einer Datei ändert sich nie (neue Fassung = neue id).
+const dk = (id) => "d:" + id;
+export async function dateiSpeichern(id, blob) {
+  await req(db.transaction("blobs", "readwrite").objectStore("blobs").put(blob, dk(id)));
+}
+export async function dateiHolen(id) {
+  try { return (await req(db.transaction("blobs").objectStore("blobs").get(dk(id)))) || null; } catch { return null; }
+}
+export async function dateienAufGeraet() {
+  const keys = await req(db.transaction("blobs").objectStore("blobs").getAllKeys());
+  return new Set(keys.filter((k) => typeof k === "string" && k.startsWith("d:")).map((k) => k.slice(2)));
+}
+export async function dateiEntfernen(id) {
+  await req(db.transaction("blobs", "readwrite").objectStore("blobs").delete(dk(id)));
 }
 
 // ---------- Für den Sync ----------
@@ -152,6 +170,7 @@ export async function syncErgebnis(gesendet, empfangen) {
     aendern.push(rec);
     vonAussen = true;
     if (rec.typ === "foto" && rec.deleted) fotoEntfernen(rec.id);
+    if (rec.typ === "datei" && rec.deleted) dateiEntfernen(rec.id).catch(() => {});
   }
   if (aendern.length) await schreiben(aendern);
   if (vonAussen) melden("sync");

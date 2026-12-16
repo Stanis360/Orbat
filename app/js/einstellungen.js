@@ -155,9 +155,26 @@ const BEREICHE = {
           <input name="passwort" type="password" value="${esc(store.getMeta("passwort", ""))}" autocomplete="off">
         </label>
         <div class="knopfreihe"><button class="btn primaer" type="submit">Speichern &amp; jetzt synchronisieren</button></div>
-      </form>`,
+      </form>
+      <div class="karte form">
+        <label class="feld check"><input type="checkbox" id="dateien-offline" ${sync.dateienOffline() ? "checked" : ""}><span>Belege, Pläne und PDFs der offenen Baustellen auf dieses Gerät laden</span></label>
+        <p class="leise klein">Dann gehen sie auf der Baustelle auch ohne Verbindung auf. Geladen wird beim Abgleich zu Hause; fertige Baustellen werden wieder freigeräumt. <span id="dateien-stand"></span></p>
+      </div>`,
     verknuepfen(neu) {
       sync.beiStatus((s) => { const el = $("#sync-info"); if (el) el.textContent = syncText(s); })();
+      const stand = async () => {
+        const el = $("#dateien-stand");
+        if (!el) return;
+        const da = await store.dateienAufGeraet().catch(() => new Set());
+        const mb = [...da].reduce((s, id) => s + (store.get(id)?.groesse || 0), 0) / 1048576;
+        el.textContent = sync.dateienOffline() ? `Jetzt auf dem Gerät: ${da.size} von ${sync.gewuenschteDateien().length} Dateien (${mb.toLocaleString("de-DE", { maximumFractionDigits: 1 })} MB).` : "";
+      };
+      stand();
+      $("#dateien-offline").onchange = async (e) => {
+        await store.setMeta("dateienOffline", e.target.checked);
+        await sync.dateienAbgleichen();
+        stand();
+      };
       $("#sync-form").onsubmit = async (e) => {
         e.preventDefault();
         await store.setMeta("server", e.target.server.value.trim());

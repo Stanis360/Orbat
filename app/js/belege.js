@@ -4,6 +4,7 @@
 import * as store from "./store.js";
 import * as sync from "./sync.js";
 import { esc, datum } from "./ui.js";
+import { anzeigen } from "./anzeige.js";
 
 // Art des Belegs → Name und Status, der beim Einlesen vorgewählt wird
 export const DOKART = {
@@ -70,17 +71,23 @@ const rahmen = new Map(); // Datei-id → { el, url, fehler }
 const breit = () => matchMedia("(min-width: 900px)").matches;
 const offline = (e) => e.message === "Failed to fetch" || e.name === "AbortError";
 
+// Erst die Kopie auf dem Gerät (unterwegs ohne Verbindung), sonst vom Server – und dann gleich mitnehmen
 async function laden(d) {
+  const lokal = await store.dateiHolen(d.id);
+  if (lokal) return lokal;
   const res = await sync.roh("/api/datei/" + d.id, {}, 60000);
   if (!res.ok) throw new Error(res.status === 404 ? "Die Datei ist auf dem Server nicht (mehr) vorhanden." : "Fehler " + res.status);
-  return res.blob();
+  const blob = await res.blob();
+  if (sync.dateienOffline()) store.dateiSpeichern(d.id, blob).then(() => sync.dateienDa.add(d.id)).catch(() => {});
+  return blob;
 }
+const nichtErreichbar = "Die Datei liegt auf dem Server zu Hause – der ist gerade nicht erreichbar.";
 
 // Anhang (vom Server) öffnen: am PC rechts daneben, sonst im neuen Tab bzw. als Download
 export async function dateiOeffnen(d, { neuerTab = false } = {}) {
   if (!d) return;
   const anzeigbar = /^image\/(jpeg|png|webp|gif)/.test(d.mime || "") || /^text\/plain/.test(d.mime || "") || d.mime === "application/pdf";
-  if (anzeigbar && !neuerTab && breit()) return panelZeigen(d);
+  if (anzeigbar && !neuerTab) return breit() ? panelZeigen(d) : handyAnsicht(d);
   // Am Handy PDFs mit richtigem Namen speichern (die Handy-Browser laden sie ohnehin herunter);
   // sonst im neuen Tab anzeigen. Das Fenster muss sofort beim Tippen geöffnet werden.
   const speichern = !anzeigbar || (d.mime === "application/pdf" && matchMedia("(pointer: coarse)").matches);
@@ -92,7 +99,34 @@ export async function dateiOeffnen(d, { neuerTab = false } = {}) {
     setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
   } catch (e) {
     fenster?.close();
-    alert(offline(e) ? "Die Datei liegt auf dem Server zu Hause – der ist gerade nicht erreichbar." : e.message);
+    alert(offline(e) ? nichtErreichbar : e.message);
+  }
+}
+
+// Am Handy: in der App ansehen (mit Zoomen), oben teilen oder herunterladen
+function handyAnsicht(d) {
+  anzeigen({
+    titel: d.art === "angebot" ? belegTitel(d).titel : d.name,
+    mime: (d.mime || "").split(";")[0],
+    laden: async () => {
+      try {
+        return await laden(d);
+      } catch (e) {
+        throw new Error(offline(e) ? nichtErreichbar + " Die Belege und Pläne der offenen Baustellen kommen beim Abgleich zu Hause automatisch aufs Handy." : e.message);
+      }
+    },
+    speichern: () => dateiOeffnen(d, { neuerTab: true }),
+    teilen: navigator.canShare ? () => teilen(d) : null,
+  });
+}
+async function teilen(d) {
+  try {
+    const blob = await laden(d);
+    const datei = new File([blob], d.name || "datei", { type: blob.type || d.mime });
+    if (navigator.canShare?.({ files: [datei] })) await navigator.share({ files: [datei], title: d.name });
+    else dateiOeffnen(d, { neuerTab: true });
+  } catch (e) {
+    if (e.name !== "AbortError") alert(offline(e) ? nichtErreichbar : "Teilen hat nicht geklappt: " + e.message);
   }
 }
 
@@ -169,7 +203,7 @@ async function panelZeigen(d) {
       : `<iframe src="${r.url}${d.mime === "application/pdf" ? "#view=FitH" : ""}" title="${esc(d.name)}"></iframe>`;
   } catch (e) {
     r.fehler = true;
-    el.innerHTML = `<p class="warnbox">${esc(offline(e) ? "Die Datei liegt auf dem Server zu Hause – der ist gerade nicht erreichbar." : e.message)}</p>`;
+    el.innerHTML = `<p class="warnbox">${esc(offline(e) ? nichtErreichbar : e.message)}</p>`;
   }
 }
 
