@@ -69,7 +69,7 @@ In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung ·
   - **MwSt. pro Baustelle**: Standard, 0 % (z.B. Firmen), 4 %, 5 %, 10 % oder 22 %. Bei 0 % erscheint automatisch dein **Hinweistext** aus den Firmendaten, z.B. der Vermerk zur Umkehr der Steuerschuldnerschaft. Den Wortlaut nimm vom Steuerberater.
   - Deine **Firmendaten** trägst du einmal unter **Mehr → Firmendaten** ein. Sie werden auf alle Geräte synchronisiert.
   - **Automatisch als PDF abgelegt:** Beim Drucken (oder mit „📁 Nur als PDF ablegen“) legt der Server zu Hause das Dokument als PDF in der Baustelle ab. Es erscheint unter „Anhänge“ und im Kundenordner unter `Dokumente`. Druckst du dasselbe Dokument (gleiche Art und Nummer) noch einmal, ersetzt es die alte Fassung, die nach `_Gelöscht` wandert. Das PDF erzeugt der auf dem PC vorhandene Microsoft Edge (oder Chrome) ohne sichtbares Fenster.
-- **Kundenordner auf dem PC** (optional): Für jede Baustelle entsteht ein Ordner **Kunde\Baustelle** mit:
+- **Kundenordner auf dem PC** (optional): Für jeden Kunden entsteht ein Ordner. Hat der Kunde nur eine Baustelle, liegt alles direkt darin; bei mehreren Baustellen gibt es je Baustelle einen Unterordner (**Kunde\Baustelle**) – die App zieht die Ordner dabei selbst um. Darin:
   - **Fotos** (alle Fotos aus der App)
   - **Dokumente** (Anhänge und Texte aus E-Mails sowie alles, was man am PC hineinlegt)
   - einer **Infos.txt** mit Kunde, Adresse, Telefon, Baugenehmigung und Notizen

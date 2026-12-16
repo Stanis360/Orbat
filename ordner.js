@@ -81,11 +81,56 @@ function eindeutig(ordner, name) {
   while (fs.existsSync(path.join(ordner, kandidat))) kandidat = `${basis} (${i++})${ext}`;
   return kandidat;
 }
-function baustellenOrdner(b) {
+// Ordner einer Baustelle: hat der Kunde nur diese eine, liegt alles direkt im Kundenordner,
+// erst bei mehreren Baustellen gibt es je Baustelle einen Unterordner (Kunde\Baustelle).
+const kundeSchluessel = (b) => sauber(b.kunde, "").toLowerCase();
+function baustellenOrdner(b, jeKunde) {
   const kunde = sauber(b.kunde, "");
   const name = sauber(b.name, "Baustelle");
-  if (!kunde || kunde.toLowerCase() === name.toLowerCase()) return name;
+  if (!kunde) return name;
+  if ((jeKunde.get(kunde.toLowerCase()) || 0) <= 1) return kunde;
   return path.join(kunde, name);
+}
+
+// Ordner einer Baustelle an einen neuen Ort bringen. Klappt auch, wenn der neue Ort darin liegt
+// (Kunde → Kunde\Baustelle) oder darüber (Kunde\Baustelle → Kunde). Liegt dort schon etwas, wird
+// zusammengelegt, ohne etwas zu überschreiben. Liefert den neuen Ort und wohin jede Datei gewandert ist.
+function umziehen(W, alt, soll) {
+  const zwischen = path.join(W, "_umzug-" + Date.now().toString(36));
+  verschieben(path.join(W, alt), zwischen);
+  // leer gewordene Kunden-Ordner wegräumen (z.B. Kunde, wenn Kunde\Baustelle → Kunde)
+  for (let d = path.dirname(alt); d && d !== "."; d = path.dirname(d)) aufraeumen(path.join(W, d), W);
+  const ziel = path.join(W, soll);
+  if (!fs.existsSync(ziel)) {
+    fs.mkdirSync(path.dirname(ziel), { recursive: true });
+    fs.renameSync(zwischen, ziel);
+    return { soll, neuerPfad: (innen) => path.join(soll, innen) };
+  }
+  const wege = []; // [Pfad innen (alt), neuer relativer Pfad]
+  zusammenlegen(zwischen, ziel, "", wege, W);
+  aufraeumen(zwischen, W);
+  wege.sort((a, b) => b[0].length - a[0].length);
+  return {
+    soll,
+    neuerPfad: (innen) => {
+      const w = wege.find(([von]) => innen === von || innen.startsWith(von + path.sep));
+      return w ? w[1] + innen.slice(w[0].length) : path.join(soll, innen);
+    },
+  };
+}
+function zusammenlegen(von, nach, innen, wege, W) {
+  fs.mkdirSync(nach, { recursive: true });
+  for (const e of fs.readdirSync(von, { withFileTypes: true })) {
+    const q = path.join(von, e.name), z = path.join(nach, e.name), i = innen ? path.join(innen, e.name) : e.name;
+    if (e.isDirectory() && fs.existsSync(z) && fs.statSync(z).isDirectory()) {
+      zusammenlegen(q, z, i, wege, W);
+      aufraeumen(q, W);
+    } else if (e.name === "Infos.txt" && fs.existsSync(z)) {
+      fs.rmSync(q, { force: true }); // wird ohnehin neu geschrieben
+    } else {
+      wege.push([i, path.relative(W, verschieben(q, z))]);
+    }
+  }
 }
 
 // Datei/Ordner verschieben, ohne etwas zu überschreiben
@@ -124,14 +169,20 @@ async function abgleichen() {
     const geloeschtOrdner = path.join(W, "_Gelöscht");
 
     // 1. Baustellen-Ordner anlegen / umbenennen / gelöschte wegräumen
-    for (const b of alle.filter((r) => r.typ === "baustelle")) {
+    const baustellen = alle.filter((r) => r.typ === "baustelle");
+    const jeKunde = new Map();
+    for (const b of baustellen) if (!b.deleted && kundeSchluessel(b)) jeKunde.set(kundeSchluessel(b), (jeKunde.get(kundeSchluessel(b)) || 0) + 1);
+    for (const b of baustellen.filter((x) => x.deleted)) {
       const alt = k.baustellen[b.id];
-      if (b.deleted) {
-        if (alt && fs.existsSync(path.join(W, alt))) verschieben(path.join(W, alt), path.join(geloeschtOrdner, alt));
-        delete k.baustellen[b.id];
-        continue;
-      }
-      let soll = baustellenOrdner(b);
+      if (alt && fs.existsSync(path.join(W, alt))) verschieben(path.join(W, alt), path.join(geloeschtOrdner, alt));
+      delete k.baustellen[b.id];
+    }
+    // Erst die bestehenden Ordner umziehen, dann neue anlegen – sonst landet z.B. ein neuer
+    // Unterordner Kunde\B im Ordner, der gleich nach Kunde\A wandert
+    const reihe = baustellen.filter((x) => !x.deleted).sort((x, y) => (k.baustellen[x.id] ? 0 : 1) - (k.baustellen[y.id] ? 0 : 1));
+    for (const b of reihe) {
+      const alt = k.baustellen[b.id];
+      let soll = baustellenOrdner(b, jeKunde);
       if (alt !== soll) {
         const belegt = Object.entries(k.baustellen).some(([id, r]) => id !== b.id && r.toLowerCase() === soll.toLowerCase());
         if (belegt) {
@@ -139,10 +190,9 @@ async function abgleichen() {
           soll = path.join(path.dirname(soll), eindeutig(path.join(W, path.dirname(soll)), path.basename(soll)));
         }
         if (alt && fs.existsSync(path.join(W, alt))) {
-          const neu = verschieben(path.join(W, alt), path.join(W, soll));
-          soll = path.relative(W, neu);
-          for (const [id, rel] of Object.entries(k.dateien)) if (rel.startsWith(alt + path.sep)) k.dateien[id] = path.join(soll, rel.slice(alt.length + 1));
-          aufraeumen(path.join(W, path.dirname(alt)), W);
+          const u = umziehen(W, alt, soll);
+          soll = u.soll;
+          for (const [id, rel] of Object.entries(k.dateien)) if (rel.startsWith(alt + path.sep)) k.dateien[id] = u.neuerPfad(rel.slice(alt.length + 1));
         }
         k.baustellen[b.id] = soll;
       }
