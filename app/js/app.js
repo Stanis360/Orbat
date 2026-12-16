@@ -22,6 +22,8 @@ const STATUS = { geplant: "Geplant", laufend: "Läuft", pausiert: "Pausiert", fe
 const { summen } = preise;
 
 function massWerte(m) {
+  // Silikon, Acryl, Schiene, Jolly, Sockel …: in Metern
+  if (aufmass.LINEAR.test(m.bezeichnung || "") && aufmass.laengeVon(m)) return `${fmt(aufmass.laengeVon(m))} m`;
   const l = zahl(m.laenge), b = zahl(m.breite), h = zahl(m.hoehe), n = zahl(m.anzahl) || 1;
   const teile = [];
   // Fläche direkt eingetragen (z.B. aus dem Plan) statt Länge × Breite

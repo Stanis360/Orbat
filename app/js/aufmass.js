@@ -43,6 +43,23 @@ function zweckVon(text) {
   return "";
 }
 
+// Dinge, die man in Metern abrechnet (Silikon, Acryl, Schiene, Jolly, Sockel, Stufen …)
+export const LINEAR = /silikon|acryl|schiene|jolly|profil|sockel|leiste|kante|fuge|umfang|gehrung|stufe|dichtband/i;
+// Länge eines solchen Maßes: Länge × Anzahl (eine zweite Angabe wie die Sockelhöhe zählt nicht mit),
+// sonst der eingetragene Wert (z.B. im Feld „Fläche direkt“)
+export function laengeVon(m) {
+  const n = zahl(m.anzahl) || 1;
+  const w = [m.laenge, m.flaeche, m.breite, m.hoehe].map(zahl).find((x) => x != null);
+  return w != null ? w * n : null;
+}
+// Passen Maß und Arbeit vom Namen her zusammen? („Jolly“ ↔ „Jolly-Profil“, „Acryl“ ↔ „Acrylfugen“)
+const STOPP = new Set(["wand", "wände", "boden", "fliesen", "verlegen", "meter", "raum", "decke"]);
+const woerter = (t) => (String(t || "").toLowerCase().match(/[a-zäöüß]{4,}/g) || []).filter((w) => !STOPP.has(w));
+const wortPasst = (bez, name) => {
+  const n = String(name || "").toLowerCase(), b = String(bez || "").toLowerCase();
+  return woerter(bez).some((w) => n.includes(w)) || woerter(name).some((w) => w.length >= 5 && b.includes(w));
+};
+
 // ---------- Maße lesen ----------
 // Jedes Maß wird zu einem „Teil“ mit Wert in m² oder m. Boden mit Länge × Breite
 // liefert zusätzlich den Umfang (für den Sockel, wenn kein Umfang gemessen ist).
@@ -58,14 +75,17 @@ export function teileVon(bId) {
     else if (l != null && b != null) { flaeche = l * b * n; umfang = 2 * (l + b) * n; }
     else if (l != null && h != null) { flaeche = l * h * n; wandig = true; }
     else if (l != null) laenge = l * n;
-    if (flaeche) {
+    if (LINEAR.test(bez) && laengeVon(m)) {
+      const art = /silikon/i.test(bez) ? "silikon" : /sockel/i.test(bez) ? "sockel" : /umfang/i.test(bez) ? "umfang" : "laenge";
+      teile.push({ id: m.id, typ: "m", art, raum, name, bez, wert: r2(laengeVon(m)) });
+    } else if (flaeche) {
       const art = ABZUG.test(bez) ? "abzug" : /abdicht/i.test(bez) ? "abdichtung" : /decke/i.test(bez) ? "decke"
         : BODEN.test(bez) ? "boden" : WAND.test(bez) || wandig ? "wand" : "boden";
-      teile.push({ id: m.id, typ: "m2", art, raum, name, wert: r2(flaeche) });
+      teile.push({ id: m.id, typ: "m2", art, raum, name, bez, wert: r2(flaeche) });
       if (umfang && art === "boden") teile.push({ id: m.id + ":u", typ: "m", art: "umfangBoden", raum, name: `${name} (Umfang)`, wert: r2(umfang) });
     } else if (laenge) {
       const art = /silikon/i.test(bez) ? "silikon" : /sockel/i.test(bez) ? "sockel" : /umfang/i.test(bez) ? "umfang" : "laenge";
-      teile.push({ id: m.id, typ: "m", art, raum, name, wert: r2(laenge) });
+      teile.push({ id: m.id, typ: "m", art, raum, name, bez, wert: r2(laenge) });
     }
   }
   return teile;
@@ -77,6 +97,8 @@ export function uebersicht(bId) {
   const s = (f) => r2(t.filter(f).reduce((a, x) => a + x.wert, 0));
   return [["Boden", s((x) => x.art === "boden"), "m²"], ["Wand", s((x) => x.art === "wand"), "m²"], ["Abzüge", s((x) => x.art === "abzug"), "m²"],
     ["Sockel/Umfang", s((x) => ["sockel", "umfang"].includes(x.art)), "m"], ["Silikon", s((x) => x.art === "silikon"), "m"]]
+    .concat([...t.filter((x) => x.art === "laenge").reduce((g, x) => { const k = x.bez || "Länge"; g.set(k, (g.get(k) || 0) + x.wert); return g; }, new Map())]
+      .map(([k, w]) => [k, r2(w), "m"]))
     .filter(([, w]) => w).map(([l, w, e]) => `${l} ${fmt(w)} ${e}`).join(" · ");
 }
 
@@ -94,7 +116,8 @@ export function insAngebot(b, { fertig } = {}) {
   const genommen = new Set(); // bisherige Zeilen, die schon einer Position zugeordnet sind
 
   // Vorauswahl der Maße für eine Position
-  const standardAn = (zweck, typ) => {
+  const standardAn = (zweck, typ, a) => {
+    if (!zweck) return new Set(a ? teile.filter((t) => t.typ === typ && t.art === "laenge" && wortPasst(t.bez, a.name)).map((t) => t.id) : []);
     let l = teile.filter((t) => t.typ === typ && (PASST[zweck] || []).includes(t.art));
     if (zweck === "wand") l = l.filter((t) => t.art !== "abzug" || wandRaeume.has(t.raum));
     if (zweck === "sockel" && !l.length) l = teile.filter((t) => t.art === "umfangBoden");
@@ -125,7 +148,7 @@ export function insAngebot(b, { fertig } = {}) {
       zuschlag: alt?.zuschlag ?? (a && preise.artikelArt(a) === "material" ? zahl(store.getMeta("verschnitt", "10")) : null),
       // Einheit ohne Maße (z.B. Stk, pauschal): bisherige Menge stehen lassen
       menge: a && !typ && alt ? zahl(alt.menge) : null, mengeHand: !!a && !typ && !!alt,
-      an: an || standardAn(zweck, typ),
+      an: an || standardAn(zweck, typ, a),
     };
     // Beim letzten Mal ab- oder zugewählte Maße wieder so übernehmen
     if (alt?.ausMassen) {
@@ -188,6 +211,14 @@ export function insAngebot(b, { fertig } = {}) {
     }
     zeilen.push(neueZeile({ zweck, aid: a?.id || "", bestand: bestandFuer(a?.id, zweck) }));
   }
+  // 3. Weitere Längen (Acryl, Schiene, Jolly …): wenn eine Arbeit in Metern vom Namen her passt
+  const gefunden = new Map();
+  for (const t of teile.filter((x) => x.art === "laenge")) {
+    if (zeilen.some((z) => z.an.has(t.id))) continue;
+    const a = arbeiten.find((x) => einheitTyp(x.einheit) === "m" && wortPasst(t.bez, x.name));
+    if (a && !zeilen.some((z) => z.aid === a.id)) gefunden.set(a.id, a);
+  }
+  for (const a of gefunden.values()) zeilen.push(neueZeile({ aid: a.id, bestand: bestandFuer(a.id, "") }));
 
   let jeRaum = !!store.getMeta("massJeRaum", false);
 

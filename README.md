@@ -15,6 +15,7 @@ In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung ·
   - Je Position siehst du die Maße als Knöpfe zum An-/Abhaken, Menge, Kundenpreis und Betrag. Abdichtung, Material (mit **% Verschnitt**, Standard 10 %) oder anderes über „＋ Weitere Position“.
   - **Je Raum eine eigene Zeile**, wenn du willst (z.B. „Fliesen 60 × 60 cm – Boden – Bad“), sonst zusammengefasst.
   - Steht die Arbeit schon drin (diktiert, aus dem Plan oder vom letzten Mal), wird die Menge **ersetzt statt doppelt** gezählt. Ändern sich die Maße, einfach noch einmal übernehmen. Was du abgehakt hast (z.B. Fenster nicht abziehen), merkt sich die App.
+  - **Silikon, Acryl, Schiene, Jolly, Sockel, Profile, Stufen** zählen als Länge (m), auch wenn beim Maß zwei Werte stehen (gerechnet wird Länge × Anzahl). Passt eine Arbeit in Metern vom Namen her (z.B. Maß „Acryl“ ↔ „Acrylfugen“), kommt sie gleich als Position dazu.
   - Angebot, Rechnung und Aufstellung nehmen dieselben Positionen.
 - **Grundriss zeichnen**: Wände, Fenster, Türen, Hilfslinien und Raumnamen. Die Längen erscheinen automatisch, und eine Wand lässt sich auch exakt per Zahl auf Länge bringen. Alles rastet im 10-cm-Raster und an vorhandenen Ecken ein. Zoomen geht mit zwei Fingern oder dem Mausrad, außerdem gibt es Rückgängig und den Export als Bild (PNG).
 - **Preisliste** (einmal anlegen, dann nur noch auswählen):

@@ -38,7 +38,7 @@ function preisPruefung(m) {
 }
 
 // ---------- Fliesen gegen Maße ----------
-const NICHT_FLAECHE = /sockel|umfang|silikon|stufe|abdicht|hochzug|kante|profil|schiene|fuge/i;
+const NICHT_FLAECHE = /sockel|umfang|silikon|acryl|jolly|leiste|stufe|abdicht|hochzug|kante|profil|schiene|fuge|gehrung|dichtband/i;
 const BODEN = /boden|fu(ß|ss)boden|estrich|terrasse|balkon/i;
 const WAND = /wand|wände|waende|spiegel/i;
 const FLIESE_NICHT = /kleber|klebe|fug|silikon|abdicht|dicht|matte|profil|sockel|leiste|stufe|grundier|ausgleich|estrich|band|schiene|entkoppl|dämm|daemm|primer|spachtel|mörtel|moertel|reinig|verlegen|arbeit/i;
