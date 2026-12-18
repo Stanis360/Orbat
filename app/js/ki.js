@@ -58,7 +58,7 @@ function dateiWaehlen(accept) {
   });
 }
 
-async function vorbereiten(datei) {
+export async function vorbereiten(datei) {
   if (datei.type === "application/pdf" || /\.pdf$/i.test(datei.name)) {
     const puffer = new Uint8Array(await datei.arrayBuffer());
     let bin = "";
