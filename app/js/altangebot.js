@@ -223,7 +223,6 @@ function vorschau(erg, { vorgabe, ablage, name, mehrere }) {
         b = await store.speichern({
           typ: "baustelle", name: bname, kunde: form.bkunde.value.trim(), adresse: form.badresse.value.trim(),
           telefon: form.btelefon.value.trim(), email: form.bemail.value.trim(), status: st.status,
-          ...(erg.mwst_prozent != null && erg.mwst_prozent !== preise.mwst(null) ? { mwst: String(erg.mwst_prozent).replace(".", ",") } : {}),
         });
       }
       const patch = {};
