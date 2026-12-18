@@ -304,7 +304,7 @@ const server = http.createServer(async (req, res) => {
         fs.writeFileSync(path.join(ordnerDateien, `${id}.${endung}`), inhalt);
         const rec = neuerDatensatz({
           id, typ: "datei", baustelleId: b.id, name: text(d.name).replace(/[\\/:*?"<>|]/g, "-") || `Beleg.${endung}`, mime: d.mime, endung,
-          groesse: inhalt.length, art: d.art === "altangebot" ? "altangebot" : "angebot", quelle: "eingelesen", datum: new Date().toLocaleDateString("sv-SE"), hash, ...angaben,
+          groesse: inhalt.length, art: ["altangebot", "konzession"].includes(d.art) ? d.art : "angebot", quelle: "eingelesen", datum: new Date().toLocaleDateString("sv-SE"), hash, ...angaben,
         });
         console.log(`${new Date().toLocaleTimeString("de-DE")}  Beleg abgelegt: ${rec.name} → ${b.name}`);
         return antwort(res, 200, { ok: true, id: rec.id, name: rec.name });
@@ -334,7 +334,7 @@ const server = http.createServer(async (req, res) => {
         return antwort(res, 400, { fehler: e.message });
       }
     }
-    const kiAuftrag = { "/api/ki/plan": ki.planAuslesen, "/api/ki/angebot": ki.angebotAuslesen, "/api/ki/eigenes-angebot": ki.eigenesAngebotAuslesen, "/api/ki/diktat": ki.diktatAuswerten }[url.pathname];
+    const kiAuftrag = { "/api/ki/plan": ki.planAuslesen, "/api/ki/angebot": ki.angebotAuslesen, "/api/ki/eigenes-angebot": ki.eigenesAngebotAuslesen, "/api/ki/konzession": ki.konzessionAuslesen, "/api/ki/diktat": ki.diktatAuswerten }[url.pathname];
     if (kiAuftrag && req.method === "POST") {
       try {
         const daten = JSON.parse((await body(req)).toString("utf8"));
