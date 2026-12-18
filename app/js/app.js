@@ -8,6 +8,8 @@ import * as ki from "./ki.js";
 import { diktieren } from "./diktat.js";
 import * as aufmass from "./aufmass.js";
 import * as altangebot from "./altangebot.js";
+import * as konzession from "./konzession.js";
+import * as werkvertrag from "./werkvertrag.js";
 import * as update from "./update.js";
 import * as offen from "./offen.js";
 import * as einstellungen from "./einstellungen.js";
@@ -125,7 +127,8 @@ function ansichtListe() {
         </a>`;
       }).join("") || `<div class="leer">${suche ? "Nichts gefunden." : "Noch keine Baustellen.<br>Tippe auf <b>＋</b>, um die erste anzulegen."}</div>`}
     </div>
-    ${suche ? "" : `<button class="btn breit leise-btn" id="altangebote" title="Deine alten Angebote (PDF, z.B. aus dem Drive) einlesen – die Positionen kommen in die Baustelle">📄 Alte Angebote einlesen</button>`}
+    ${suche ? "" : `<button class="btn breit leise-btn" id="altangebote" title="Deine alten Angebote (PDF, z.B. aus dem Drive) einlesen – die Positionen kommen in die Baustelle">📄 Alte Angebote einlesen</button>
+    <button class="btn breit leise-btn" id="konzession" title="Foto oder PDF der Baukonzession – legt je Bauherr eine Baustelle mit Name, Adresse und Steuernummer an">📷 Baukonzession einlesen</button>`}
     <button class="fab" id="neu" aria-label="Neue Baustelle">＋</button>`;
   $("#suche").addEventListener("input", (e) => {
     sessionStorage.setItem("suche", e.target.value);
@@ -138,6 +141,8 @@ function ansichtListe() {
   $("#diktieren").onclick = () => diktieren();
   const alt = $("#altangebote");
   if (alt) alt.onclick = () => altangebot.einlesen({ fertig: (id) => { location.hash = `#/dok/${id}/angebot`; } });
+  const konz = $("#konzession");
+  if (konz) konz.onclick = () => konzession.einlesen({ fertig: () => zeigen() });
 }
 
 const baustelleFelder = (b) => [
@@ -147,6 +152,9 @@ const baustelleFelder = (b) => [
   { n: "email", l: "E-Mail", typ: "email", halb: true },
   { n: "status", l: "Status", typ: "select", opt: STATUS, standard: "laufend", halb: true },
   { n: "adresse", l: "Adresse" },
+  { n: "kundeAdresse", l: "Wohnadresse Kunde (falls anders als die Baustelle)" },
+  { n: "kundeSteuernr", l: "Steuernummer Kunde", halb: true },
+  { n: "projekt", l: "Bauvorhaben", halb: true },
   { n: "beginn", l: "Beginn", typ: "date", halb: true, standard: heute() },
   { n: "ende", l: "Fertig bis", typ: "date", halb: true },
   { n: "baugenehmigung", l: "Baugenehmigung (Nr. / Datum)", halb: true, platzhalter: "z.B. Nr. 45/2026 vom 12.03.2026" },
@@ -200,6 +208,7 @@ function tabInfo(b, ziel) {
       <a class="btn primaer breit" href="#/dok/${b.id}/angebot">📄 Angebot · Rechnung · Aufstellung</a>
       <button class="btn" id="diktieren-b">🎤 Diktieren</button>
       <button class="btn" id="bearbeiten">✎ Bearbeiten</button>
+      <a class="btn breit" href="#/werkvertrag/${b.id}">📝 Werkvertrag${b.wvErstellt ? ` <small class="leise">(abgelegt ${datum(b.wvErstellt)})</small>` : ""}</a>
     </div>
     <div class="karte zahlen">
       <a href="#/bericht/${b.id}"><small>Gesamt netto</small><b>${euro(s.stdVk + s.matVk)}</b></a>
@@ -212,18 +221,21 @@ function tabInfo(b, ziel) {
       ${zeile("Telefon", b.telefon && `<a class="link" href="tel:${esc(b.telefon.replace(/\s/g, ""))}">${esc(b.telefon)}</a>`)}
       ${zeile("E-Mail", b.email && `<a class="link" href="mailto:${esc(b.email)}">${esc(b.email)}</a>`)}
       ${zeile("Adresse", b.adresse && `<a class="link" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.adresse)}">${esc(b.adresse)}</a>`)}
+      ${zeile("Wohnadresse", esc(b.kundeAdresse))}
+      ${zeile("Steuernummer", esc(b.kundeSteuernr))}
       ${zeile("Zeitraum", [b.beginn && "ab " + datum(b.beginn), b.ende && "bis " + datum(b.ende)].filter(Boolean).join(" "))}
       ${zeile("Angebot", angebot)}
       ${zeile("Rechnung", rechnung)}
       ${zeile("Baugenehmigung", esc(b.baugenehmigung))}
       ${zeile("Bauparzelle", esc(b.bauparzelle))}
+      ${zeile("Bauvorhaben", esc(b.projekt))}
       ${b.notiz ? `<div class="notiz">${esc(b.notiz)}</div>` : ""}
     </div>
     ${steckbriefKarte(b)}
     ${unterschrift.unterschriftenKarte(b)}
     ${dateien.length ? `<h2>Anhänge (${dateien.length})</h2>
     <div class="karte liste-kompakt">${dateien.map((d) => `<div class="zeile datei" data-datei="${d.id}" role="button" tabindex="0">
-      <span class="datei-name">${icon(d)} ${esc(d.name)}<small class="leise">${esc([{ plan: "Plan", angebot: "Beleg vom Lieferanten", altangebot: "Altes Angebot (eingelesen)", dokument: "Dokument" }[d.art], d.quelle && (d.quelle === "eingelesen" ? "eingelesen" : `aus ${d.quelle}`), d.datum && datum(d.datum), d.groesse && Math.round(d.groesse / 1024) + " KB"].filter(Boolean).join(" · "))}${sync.dateienOffline() && sync.dateienDa.has(d.id) ? ` · <span class="auf-geraet" title="Geht auch ohne Verbindung auf">📱 auf dem Gerät</span>` : ""}</small></span>
+      <span class="datei-name">${icon(d)} ${esc(d.name)}<small class="leise">${esc([{ plan: "Plan", angebot: "Beleg vom Lieferanten", altangebot: "Altes Angebot (eingelesen)", konzession: "Baukonzession", dokument: "Dokument" }[d.art], d.quelle && (d.quelle === "eingelesen" ? "eingelesen" : `aus ${d.quelle}`), d.datum && datum(d.datum), d.groesse && Math.round(d.groesse / 1024) + " KB"].filter(Boolean).join(" · "))}${sync.dateienOffline() && sync.dateienDa.has(d.id) ? ` · <span class="auf-geraet" title="Geht auch ohne Verbindung auf">📱 auf dem Gerät</span>` : ""}</small></span>
       <button class="mini" data-datei-weg="${d.id}" aria-label="Löschen">🗑</button>
     </div>`).join("")}</div>` : ""}
     <div class="knopfreihe"><a class="btn" href="#/bericht/${b.id}">🖨 Bericht / Leistungsnachweis</a>
@@ -518,7 +530,7 @@ function ansichtBericht(id) {
 
 // ----- Einstellungen -----
 // ---------- Hauptnavigation ----------
-const NAV = { "": "start", b: "start", plan: "start", bericht: "start", dok: "start", offen: "offen", bestellen: "bestellen", preise: "preise", einstellungen: "einstellungen" };
+const NAV = { "": "start", b: "start", plan: "start", bericht: "start", dok: "start", werkvertrag: "start", offen: "offen", bestellen: "bestellen", preise: "preise", einstellungen: "einstellungen" };
 function navAktualisieren(teil) {
   const aktiv = NAV[teil] || "start";
   const zahlen = {
@@ -549,6 +561,7 @@ function zeigen() {
   else if (teile[0] === "offen") offen.ansicht(kopf, inhalt);
   else if (teile[0] === "preise") preise.ansichtPreisliste(kopf, inhalt, teile[1] || "material");
   else if (teile[0] === "dok" && teile[1]) dokument.ansicht(kopf, inhalt, teile[1], teile[2]);
+  else if (teile[0] === "werkvertrag" && teile[1]) werkvertrag.ansicht(kopf, inhalt, teile[1]);
   else if (teile[0] === "bestellen") preise.ansichtBestellen(kopf, inhalt);
   else ansichtListe();
   navAktualisieren(teile[0]);

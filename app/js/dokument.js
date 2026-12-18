@@ -360,11 +360,13 @@ export async function kundeBearbeiten(b) {
     felder: [
       { n: "kunde", l: "Kunde (Name)", pflicht: true, liste: [...new Set(store.liste("baustelle").map((x) => x.kunde).filter(Boolean))] },
       { n: "adresse", l: "Adresse" },
+      { n: "kundeAdresse", l: "Wohnadresse Kunde (für den Werkvertrag, falls anders)" },
       { n: "kundennr", l: "Kundennummer", halb: true },
       { n: "kundeUstId", l: "USt.-ID Kunde", halb: true },
       { n: "kundeSteuernr", l: "Steuernummer Kunde", halb: true },
       { n: "baugenehmigung", l: "Baugenehmigung (Nr. / Datum)", halb: true, platzhalter: "z.B. Nr. 45/2026 vom 12.03.2026" },
       { n: "bauparzelle", l: "Bauparzelle / K.G.", halb: true, platzhalter: "z.B. Bp. 123, K.G. Gais" },
+      { n: "projekt", l: "Bauvorhaben" },
     ],
   });
   if (!erg) return;
