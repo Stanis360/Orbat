@@ -75,12 +75,17 @@ export function teilMenge(b, p) {
   const offen = Math.max(0, Math.round((p.menge - bisherAbgerechnet(b, p)) * 1000) / 1000);
   return v == null || v === "" ? offen : zahl(v) ?? offen;
 }
+// Akonto als Pauschalbetrag (statt nach Positionen): eine Zeile mit Text und Betrag
+export const teilPauschal = (b) => b.teil?.art === "pauschal";
+export const pauschalText = (b) => b.teil?.text || `Akonto Nr. ${akontoNr(b)} laut Baufortschritt`;
 export function betraege(b, { teil = false } = {}) {
   const satz = preise.mwst(b);
-  let allePos = positionen(b, { stundenZusammen: store.getMeta("stundenZusammen", false) });
-  if (teil) allePos = allePos.map((p) => ({ ...p, voll: p.menge, menge: teilMenge(b, p) })).filter((p) => p.menge > 0);
+  const pauschal = teil && teilPauschal(b);
+  let allePos = pauschal ? [] : positionen(b, { stundenZusammen: store.getMeta("stundenZusammen", false) });
+  if (pauschal && zahl(b.teil.betrag) > 0) allePos = [{ key: "pauschal", art: "arbeit", text: pauschalText(b), me: "pausch", menge: 1, preis: zahl(b.teil.betrag) }];
+  else if (teil) allePos = allePos.map((p) => ({ ...p, voll: p.menge, menge: teilMenge(b, p) })).filter((p) => p.menge > 0);
   const pos = allePos.filter((p) => p.preis != null);
-  const nachlass = { material: zahl(b.nachlassMaterial) || 0, arbeit: zahl(b.nachlassArbeit) || 0 };
+  const nachlass = pauschal ? { material: 0, arbeit: 0 } : { material: zahl(b.nachlassMaterial) || 0, arbeit: zahl(b.nachlassArbeit) || 0 };
   const summe = {}, rabatt = {};
   for (const k of Object.keys(preise.ARTEN)) {
     summe[k] = r2(pos.filter((p) => p.art === k).reduce((a, p) => a + p.menge * p.preis, 0));
@@ -130,11 +135,15 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   const ohneUst = true;
   const ustTd = "", leerTd = "", spalten = 6;
   const zusammen = store.getMeta("stundenZusammen", false);
-  const aufteilen = store.getMeta("aufteilen", true);
   const teilAn = art === "aufstellung" && teilAktiv(b);
+  const pauschal = teilAn && teilPauschal(b);
+  const aufteilen = store.getMeta("aufteilen", true) && !pauschal;
   const aNr = akontoNr(b);
   const { allePos, pos, nachlass, summe, rabatt, waren, rabatte, netto, akontos, rest } = betraege(b, { teil: teilAn });
-  const alleVoll = art === "aufstellung" ? betraege(b).pos : [];
+  const voll = art === "aufstellung" ? betraege(b) : null;
+  const alleVoll = voll ? voll.pos : [];
+  const schonAk = r2((b.akontos || []).filter((a) => a.nr !== aNr).reduce((x, a) => x + (zahl(a.betrag) || 0), 0));
+  const zahlFeld = (n) => (n == null ? "" : String(n).replace(".", ","));
   const nachlassZeile = (k) => (rabatt[k] ? `<tr class="dok-nachlass"><td colspan="5">abzgl. ${fmt(nachlass[k])} % Nachlass auf ${preise.ARTEN[k]}</td><td class="r">-${z2(rabatt[k])}</td>${leerTd}</tr>` : "");
   const sk = schluesselVon(art);
   const nummer = b[`${sk}Nr`] || String(nr(sk));
@@ -152,9 +161,19 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
 
   const akontoKarte = !istAufstellung ? "" : `<details class="karte akonto-karte" id="akonto-karte" ${teilAn || store.getMeta("akontoOffen", false) ? "open" : ""}>
         <summary><b>🧾 Akonto / Teil-Aufstellung</b>
-          <small class="leise">${esc(teilAn ? `Akonto Nr. ${aNr}: ${pos.length} von ${alleVoll.length} Positionen · ${z2(netto)} €` : (b.akontos || []).length ? `${b.akontos.length} Akonto${b.akontos.length > 1 ? "s" : ""} – ${akontos.length ? "werden unten abgezogen" : "nicht abgezogen"}` : "nur einen Teil abrechnen")}</small></summary>
+          <small class="leise">${esc(teilAn ? `Akonto Nr. ${aNr}: ${pauschal ? "pauschal" : `${pos.length} von ${alleVoll.length} Positionen`} · ${z2(netto)} €` : (b.akontos || []).length ? `${b.akontos.length} Akonto${b.akontos.length > 1 ? "s" : ""} – ${akontos.length ? "werden unten abgezogen" : "nicht abgezogen"}` : "nur einen Teil abrechnen")}</small></summary>
         <label class="feld check"><input type="checkbox" id="teil-an" ${teilAn ? "checked" : ""}><span>Nur einen Teil abrechnen (<b>Akonto Nr. ${aNr}</b>)</span></label>
-        ${teilAn ? `<p class="leise klein">Abhaken, was diesmal drauf soll; bei Bedarf die Menge kürzen (z.B. erst die Hälfte verlegt). Kommt so aufs Dokument – mit Drucken, PDF oder Senden wird das Akonto mit dem Betrag festgehalten.</p>
+        ${teilAn ? `<div class="filter teil-art"><label class="chip ${pauschal ? "" : "aktiv"}"><input type="radio" name="teil-art" value="positionen" ${pauschal ? "" : "checked"} hidden>Nach Positionen</label>
+          <label class="chip ${pauschal ? "aktiv" : ""}"><input type="radio" name="teil-art" value="pauschal" ${pauschal ? "checked" : ""} hidden>Pauschalbetrag</label></div>` : ""}
+        ${pauschal ? `<p class="leise klein">Gesamt laut Aufstellung ${z2(voll.netto)} €${schonAk ? ` · schon abgerechnet ${z2(schonAk)} € · offen ${z2(r2(voll.netto - schonAk))} €` : ""}</p>
+          <div class="felder">
+            <label class="feld halb"><span>Betrag netto €</span><input id="teil-betrag" inputmode="decimal" value="${esc(zahlFeld(b.teil.betrag))}" placeholder="z.B. 5000"></label>
+            <label class="feld halb"><span>oder % vom Gesamtbetrag</span><input id="teil-prozent" inputmode="decimal" value="${esc(zahlFeld(b.teil.prozent))}" placeholder="z.B. 30"></label>
+            <label class="feld"><span>Text auf der Aufstellung</span><input id="teil-text" value="${esc(pauschalText(b))}"></label>
+          </div>
+          <p class="leise klein">Kommt als eine Zeile aufs Dokument – mit Drucken, PDF oder Senden wird das Akonto mit dem Betrag festgehalten.</p>
+          ${(b.akontos || []).some((a) => a.nr === aNr) ? `<div class="knopfreihe"><button type="button" class="btn klein-btn" id="teil-naechstes">＋ Nächstes Akonto (Nr. ${(b.akontos || []).length + 1})</button></div>` : ""}`
+        : teilAn ? `<p class="leise klein">Abhaken, was diesmal drauf soll; bei Bedarf die Menge kürzen (z.B. erst die Hälfte verlegt). Kommt so aufs Dokument – mit Drucken, PDF oder Senden wird das Akonto mit dem Betrag festgehalten.</p>
           <div class="teil-liste">${alleVoll.map((p) => { const m = teilMenge(b, p); return `<div class="teil-zeile">
             <input type="checkbox" data-teil-an="${esc(p.key)}" ${m > 0 ? "checked" : ""} aria-label="drauf">
             <span class="teil-text">${esc(p.text)}<small class="leise"> · gesamt ${fmt(p.menge)} ${esc(p.me)}${bisherAbgerechnet(b, p) ? `, schon abgerechnet ${fmt(bisherAbgerechnet(b, p))}` : ""}</small></span>
@@ -163,7 +182,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
           <div class="knopfreihe"><button type="button" class="btn klein-btn" id="teil-alle">Alles Offene</button><button type="button" class="btn klein-btn" id="teil-keine">Keine</button>
           ${(b.akontos || []).some((a) => a.nr === aNr) ? `<button type="button" class="btn klein-btn" id="teil-naechstes">＋ Nächstes Akonto (Nr. ${(b.akontos || []).length + 1})</button>` : ""}</div>` : ""}
         ${(b.akontos || []).length ? `<div class="akonto-liste"><b class="klein">Bisher abgerechnet</b>
-          ${b.akontos.map((a) => `<div class="zeile klein"><span>Akonto ${a.nr} · ${esc(new Date(a.datum + "T12:00").toLocaleDateString("de-DE"))}</span><span>${z2(zahl(a.betrag) || 0)} € <button type="button" class="mini" data-akonto-weg="${a.nr}" title="Akonto löschen">✕</button></span></div>`).join("")}
+          ${b.akontos.map((a) => `<div class="zeile klein"><span>Akonto ${a.nr}${a.pauschal ? " (pauschal)" : ""} · ${esc(new Date(a.datum + "T12:00").toLocaleDateString("de-DE"))}</span><span>${z2(zahl(a.betrag) || 0)} € <button type="button" class="mini" data-akonto-weg="${a.nr}" title="Akonto löschen">✕</button></span></div>`).join("")}
           ${teilAn ? "" : `<label class="feld check"><input type="checkbox" id="akonto-abziehen" ${b.akontoAbziehen === false ? "" : "checked"}><span>In dieser (Schluss-)Aufstellung abziehen</span></label>`}</div>` : ""}
       </details>`;
   const zeile = (p) => `<tr><td>${esc(p.text)}</td><td>${esc(p.me)}</td><td class="r">${z2(p.menge)}</td><td class="r">${z2(p.preis)}</td><td></td><td class="r">${z2(p.menge * p.preis)}</td>${ustTd}</tr>`;
@@ -307,14 +326,18 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   // Akonto / Teil-Aufstellung
   const teilSpeichern = (aenderung) => { const akt = store.get(id); return feld({ teil: { ...(akt.teil || {}), ...aenderung(akt.teil || {}) } }); };
   $("#akonto-karte")?.addEventListener("toggle", (e) => store.setMeta("akontoOffen", e.target.open));
-  $("#teil-an")?.addEventListener("change", (e) => teilSpeichern((t) => (e.target.checked ? { an: true, nr: (store.get(id).akontos || []).length + 1, pos: {} } : { an: false, nr: null })));
+  $("#teil-an")?.addEventListener("change", (e) => teilSpeichern((t) => (e.target.checked ? { an: true, nr: (store.get(id).akontos || []).length + 1, pos: {}, art: store.getMeta("akontoArt", "positionen"), betrag: null, prozent: null, text: "" } : { an: false, nr: null })));
   inhalt.querySelectorAll("[data-teil-an]").forEach((el) => el.addEventListener("change", () =>
     teilSpeichern((t) => ({ pos: { ...(t.pos || {}), [el.dataset.teilAn]: el.checked ? "" : "0" } }))));
   inhalt.querySelectorAll("[data-teil-menge]").forEach((el) => el.addEventListener("change", () =>
     teilSpeichern((t) => ({ pos: { ...(t.pos || {}), [el.dataset.teilMenge]: el.value.trim() === "" ? "0" : el.value.trim() } }))));
+  inhalt.querySelectorAll("[name=teil-art]").forEach((el) => el.addEventListener("change", () => { store.setMeta("akontoArt", el.value); teilSpeichern(() => ({ art: el.value })); }));
+  $("#teil-betrag")?.addEventListener("change", (e) => teilSpeichern(() => ({ betrag: zahl(e.target.value), prozent: null })));
+  $("#teil-prozent")?.addEventListener("change", (e) => { const pz = zahl(e.target.value); teilSpeichern(() => ({ prozent: pz, betrag: pz == null ? null : r2((voll.netto * pz) / 100) })); });
+  $("#teil-text")?.addEventListener("change", (e) => teilSpeichern(() => ({ text: e.target.value.trim() })));
   $("#teil-alle")?.addEventListener("click", () => teilSpeichern(() => ({ pos: {} })));
   $("#teil-keine")?.addEventListener("click", () => teilSpeichern(() => ({ pos: Object.fromEntries(alleVoll.map((p) => [p.key, "0"])) })));
-  $("#teil-naechstes")?.addEventListener("click", () => teilSpeichern(() => ({ nr: (store.get(id).akontos || []).length + 1, pos: {} })));
+  $("#teil-naechstes")?.addEventListener("click", () => teilSpeichern(() => ({ nr: (store.get(id).akontos || []).length + 1, pos: {}, betrag: null, prozent: null, text: "" })));
   $("#akonto-abziehen")?.addEventListener("change", (e) => feld({ akontoAbziehen: e.target.checked }));
   inhalt.querySelectorAll("[data-akonto-weg]").forEach((el) => (el.onclick = () => {
     const n = Number(el.dataset.akontoWeg);
@@ -344,7 +367,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
     if (teilAn) {
       // Akonto: Nummer, Datum und Betrag in der Liste merken (die Rechnungsnummer bleibt frei für die Schlussrechnung)
       const liste = (akt.akontos || []).filter((a) => a.nr !== aNr);
-      liste.push({ nr: aNr, datum: dokDatum, betrag: netto, pos: Object.fromEntries(pos.map((p) => [p.key, p.menge])) });
+      liste.push({ nr: aNr, datum: dokDatum, betrag: netto, ...(pauschal ? { pauschal: true } : { pos: Object.fromEntries(pos.map((p) => [p.key, p.menge])) }) });
       liste.sort((x, y) => x.nr - y.nr);
       await store.speichern({ ...akt, akontos: liste, teil: { ...(akt.teil || {}), nr: aNr } });
       return;
