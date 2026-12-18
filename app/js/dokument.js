@@ -40,19 +40,19 @@ export function positionen(b, { stundenZusammen }) {
   // Reihenfolge wie in der Vorlage: erst Material und Leistungen, dann Arbeitsstunden
   const pos = store.von("material", b.id)
     .sort((x, y) => (x.datum || "").localeCompare(y.datum || "") || x.updatedAt - y.updatedAt)
-    .map((m) => ({ art: preise.artVon(m), code: (m.artikelId && store.get(m.artikelId)?.artnr) || "", text: m.bezeichnung, me: m.einheit || "", menge: zahl(m.menge) || 0, preis: zahl(m.vk) }));
+    .map((m) => ({ key: "m:" + m.id, art: preise.artVon(m), code: (m.artikelId && store.get(m.artikelId)?.artnr) || "", text: m.bezeichnung, me: m.einheit || "", menge: zahl(m.menge) || 0, preis: zahl(m.vk) }));
   const stunden = store.von("stunden", b.id).sort((x, y) => (x.datum || "").localeCompare(y.datum || ""));
   if (stundenZusammen) {
     // Nach Stundensatz und Preis zusammenfassen
     const gruppen = new Map();
     for (const s of stunden) {
       const k = `${s.satz || ""}|${zahl(s.stundenpreis) ?? ""}`;
-      if (!gruppen.has(k)) gruppen.set(k, { art: "arbeit", text: `Arbeitsstunden${s.satz ? " " + s.satz : ""}`, me: "h", menge: 0, preis: zahl(s.stundenpreis) });
+      if (!gruppen.has(k)) gruppen.set(k, { key: "g:" + k, art: "arbeit", text: `Arbeitsstunden${s.satz ? " " + s.satz : ""}`, me: "h", menge: 0, preis: zahl(s.stundenpreis) });
       gruppen.get(k).menge += zahl(s.stunden) || 0;
     }
     pos.push(...gruppen.values());
   } else {
-    for (const s of stunden) pos.push({ art: "arbeit", text: `Arbeitsstunden${s.taetigkeit ? " " + s.taetigkeit : s.satz ? " " + s.satz : ""}`, me: "h", menge: zahl(s.stunden) || 0, preis: zahl(s.stundenpreis) });
+    for (const s of stunden) pos.push({ key: "s:" + s.id, art: "arbeit", text: `Arbeitsstunden${s.taetigkeit ? " " + s.taetigkeit : s.satz ? " " + s.satz : ""}`, me: "h", menge: zahl(s.stunden) || 0, preis: zahl(s.stundenpreis) });
   }
   return pos;
 }
@@ -61,9 +61,24 @@ export function positionen(b, { stundenZusammen }) {
 // Ohne MwSt.: Die Rechnung macht SuperBill (SDI), die App rechnet nur netto.
 // Positionen ohne Kundenpreis (z.B. Verbrauchsmaterial wie Silikon-Tuben) kommen nicht aufs Dokument.
 const r2 = (n) => Math.round(n * 100) / 100;
-export function betraege(b) {
+// teil = true: nur der Teil fürs Akonto (b.teil.pos: je Position die abgerechnete Menge, "0" = nicht dabei)
+export const teilAktiv = (b) => !!b.teil?.an;
+export const akontoNr = (b) => b.teil?.nr || (b.akontos || []).length + 1;
+// Schon mit früheren Akontos abgerechnet (je Position)
+export function bisherAbgerechnet(b, p) {
+  const nr = akontoNr(b);
+  return (b.akontos || []).filter((a) => a.nr !== nr).reduce((s, a) => s + (zahl(a.pos?.[p.key]) || 0), 0);
+}
+// Vorschlag: was noch offen ist; von Hand eingetragen gilt das
+export function teilMenge(b, p) {
+  const v = b.teil?.pos?.[p.key];
+  const offen = Math.max(0, Math.round((p.menge - bisherAbgerechnet(b, p)) * 1000) / 1000);
+  return v == null || v === "" ? offen : zahl(v) ?? offen;
+}
+export function betraege(b, { teil = false } = {}) {
   const satz = preise.mwst(b);
-  const allePos = positionen(b, { stundenZusammen: store.getMeta("stundenZusammen", false) });
+  let allePos = positionen(b, { stundenZusammen: store.getMeta("stundenZusammen", false) });
+  if (teil) allePos = allePos.map((p) => ({ ...p, voll: p.menge, menge: teilMenge(b, p) })).filter((p) => p.menge > 0);
   const pos = allePos.filter((p) => p.preis != null);
   const nachlass = { material: zahl(b.nachlassMaterial) || 0, arbeit: zahl(b.nachlassArbeit) || 0 };
   const summe = {}, rabatt = {};
@@ -74,7 +89,10 @@ export function betraege(b) {
   const waren = r2(Object.values(summe).reduce((a, x) => a + x, 0));
   const rabatte = r2(Object.values(rabatt).reduce((a, x) => a + x, 0));
   const netto = r2(waren - rabatte);
-  return { satz, allePos, pos, nachlass, summe, rabatt, waren, rabatte, netto, steuer: 0, brutto: netto };
+  // Schluss-Aufstellung/-Rechnung: schon abgerechnete Akontos abziehen
+  const akontos = teil || b.akontoAbziehen === false ? [] : (b.akontos || []);
+  const rest = r2(netto - akontos.reduce((a, x) => a + (zahl(x.betrag) || 0), 0));
+  return { satz, allePos, pos, nachlass, summe, rabatt, waren, rabatte, netto, akontos, rest, steuer: 0, brutto: netto };
 }
 
 // Satz für die Rechnung in SuperBill, mit Platzhaltern aus den Firmendaten
@@ -113,7 +131,10 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   const ustTd = "", leerTd = "", spalten = 6;
   const zusammen = store.getMeta("stundenZusammen", false);
   const aufteilen = store.getMeta("aufteilen", true);
-  const { allePos, pos, nachlass, summe, rabatt, waren, rabatte, netto, steuer } = betraege(b);
+  const teilAn = art === "aufstellung" && teilAktiv(b);
+  const aNr = akontoNr(b);
+  const { allePos, pos, nachlass, summe, rabatt, waren, rabatte, netto, akontos, rest } = betraege(b, { teil: teilAn });
+  const alleVoll = art === "aufstellung" ? betraege(b).pos : [];
   const nachlassZeile = (k) => (rabatt[k] ? `<tr class="dok-nachlass"><td colspan="5">abzgl. ${fmt(nachlass[k])} % Nachlass auf ${preise.ARTEN[k]}</td><td class="r">-${z2(rabatt[k])}</td>${leerTd}</tr>` : "");
   const sk = schluesselVon(art);
   const nummer = b[`${sk}Nr`] || String(nr(sk));
@@ -129,6 +150,22 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   const firmaFehlt = !f.name;
   const kundeFehlt = !b.kunde;
 
+  const akontoKarte = !istAufstellung ? "" : `<details class="karte akonto-karte" id="akonto-karte" ${teilAn || store.getMeta("akontoOffen", false) ? "open" : ""}>
+        <summary><b>🧾 Akonto / Teil-Aufstellung</b>
+          <small class="leise">${esc(teilAn ? `Akonto Nr. ${aNr}: ${pos.length} von ${alleVoll.length} Positionen · ${z2(netto)} €` : (b.akontos || []).length ? `${b.akontos.length} Akonto${b.akontos.length > 1 ? "s" : ""} – ${akontos.length ? "werden unten abgezogen" : "nicht abgezogen"}` : "nur einen Teil abrechnen")}</small></summary>
+        <label class="feld check"><input type="checkbox" id="teil-an" ${teilAn ? "checked" : ""}><span>Nur einen Teil abrechnen (<b>Akonto Nr. ${aNr}</b>)</span></label>
+        ${teilAn ? `<p class="leise klein">Abhaken, was diesmal drauf soll; bei Bedarf die Menge kürzen (z.B. erst die Hälfte verlegt). Kommt so aufs Dokument – mit Drucken, PDF oder Senden wird das Akonto mit dem Betrag festgehalten.</p>
+          <div class="teil-liste">${alleVoll.map((p) => { const m = teilMenge(b, p); return `<div class="teil-zeile">
+            <input type="checkbox" data-teil-an="${esc(p.key)}" ${m > 0 ? "checked" : ""} aria-label="drauf">
+            <span class="teil-text">${esc(p.text)}<small class="leise"> · gesamt ${fmt(p.menge)} ${esc(p.me)}${bisherAbgerechnet(b, p) ? `, schon abgerechnet ${fmt(bisherAbgerechnet(b, p))}` : ""}</small></span>
+            <input class="teil-menge" data-teil-menge="${esc(p.key)}" inputmode="decimal" value="${m > 0 ? esc(String(m).replace(".", ",")) : ""}" placeholder="0" aria-label="Menge"> <span class="leise klein">${esc(p.me)}</span>
+          </div>`; }).join("")}</div>
+          <div class="knopfreihe"><button type="button" class="btn klein-btn" id="teil-alle">Alles Offene</button><button type="button" class="btn klein-btn" id="teil-keine">Keine</button>
+          ${(b.akontos || []).some((a) => a.nr === aNr) ? `<button type="button" class="btn klein-btn" id="teil-naechstes">＋ Nächstes Akonto (Nr. ${(b.akontos || []).length + 1})</button>` : ""}</div>` : ""}
+        ${(b.akontos || []).length ? `<div class="akonto-liste"><b class="klein">Bisher abgerechnet</b>
+          ${b.akontos.map((a) => `<div class="zeile klein"><span>Akonto ${a.nr} · ${esc(new Date(a.datum + "T12:00").toLocaleDateString("de-DE"))}</span><span>${z2(zahl(a.betrag) || 0)} € <button type="button" class="mini" data-akonto-weg="${a.nr}" title="Akonto löschen">✕</button></span></div>`).join("")}
+          ${teilAn ? "" : `<label class="feld check"><input type="checkbox" id="akonto-abziehen" ${b.akontoAbziehen === false ? "" : "checked"}><span>In dieser (Schluss-)Aufstellung abziehen</span></label>`}</div>` : ""}
+      </details>`;
   const zeile = (p) => `<tr><td>${esc(p.text)}</td><td>${esc(p.me)}</td><td class="r">${z2(p.menge)}</td><td class="r">${z2(p.preis)}</td><td></td><td class="r">${z2(p.menge * p.preis)}</td>${ustTd}</tr>`;
   inhalt.innerHTML = `
     <div class="nicht-drucken dok-steuerung">
@@ -163,13 +200,14 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
         </form>
         <div class="knopfreihe"><button class="btn klein-btn" type="button" id="kunde">✎ Kundendaten &amp; Baustelle</button></div>
       </details>
+      ${akontoKarte}
       ${art !== "angebot" ? `<div class="karte superbill">
         <b>Für SuperBill</b> <small class="leise">– Text und Beträge für die elektronische Rechnung</small>
         ${fehlt.length ? `<p class="warnbox klein">Für den Satz fehlt noch: ${fehlt.join(", ")}. <a class="link" href="#" id="sb-daten">Jetzt eintragen</a></p>` : ""}
         <div class="sb-zeile"><textarea class="sb-text" id="sb-satz" rows="3">${esc(satzFuerRechnung(f, b, nummer, datumText, text))}</textarea><button class="btn klein-btn" data-kopie="sb-satz">Kopieren</button></div>
         ${b.satzRechnung ? `<p class="leise klein">Eigener Satz für diese Baustelle. <a class="link" href="#" id="sb-vorlage">Wieder die Vorlage einsetzen</a></p>` : ""}
         <div class="sb-betraege">
-          <span>Netto <b id="sb-netto">${z2(netto)}</b> <button class="btn klein-btn" data-kopie="sb-netto">Kopieren</button></span>
+          <span>${teilAn ? `Akonto ${aNr} netto` : akontos.length ? "Restbetrag netto" : "Netto"} <b id="sb-netto">${z2(teilAn ? netto : rest)}</b> <button class="btn klein-btn" data-kopie="sb-netto">Kopieren</button></span>
         </div>
         <small class="leise">Änderungen hier gelten nur für diese Baustelle. Die Vorlage für alle änderst du unter Mehr → Firmendaten.</small>
       </div>` : ""}
@@ -186,7 +224,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
       </header>
 
       <div class="dok-raster dokkopf">
-        <div class="dok-titel">${ARTEN[art]}</div>
+        <div class="dok-titel">${teilAn ? `Akonto-Aufstellung Nr. ${aNr}` : ARTEN[art]}</div>
         <div class="zelle" ${istAufstellung ? 'style="grid-column: span 2"' : ""}><small>Datum</small><b>${datumText}</b></div>
         ${istAufstellung ? "" : `<div class="zelle"><small>Nummer</small><b>${esc(nummer)}</b></div>`}
       </div>
@@ -240,7 +278,8 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
             <div class="zelle"><small>Rabatte</small><b class="r">${rabatte ? "-" : ""}${z2(rabatte)}</b></div>
             <div class="zelle"><small>Nettobetrag</small><b class="r">${z2(netto)}</b></div>
           </div>
-          <div class="dok-zahlen"><span>Gesamt netto</span><b>${z2(netto)}</b></div>
+          ${akontos.map((a) => `<div class="dok-zahlen dok-akonto"><span>abzgl. Akonto Nr. ${a.nr} vom ${new Date(a.datum + "T12:00").toLocaleDateString("de-DE")}</span><b>-${z2(zahl(a.betrag) || 0)}</b></div>`).join("")}
+          <div class="dok-zahlen"><span>${teilAn ? `Akonto Nr. ${aNr} netto` : akontos.length ? "Restbetrag netto" : "Gesamt netto"}</span><b>${z2(teilAn ? netto : rest)}</b></div>
         </div>
         ${f.fusstext ? `<p class="dok-fusstext">${esc(f.fusstext)}</p>` : ""}
       </footer>`}
@@ -265,6 +304,23 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   form.aufteilen.onchange = async () => { await store.setMeta("aufteilen", form.aufteilen.checked); ansicht(kopf, inhalt, id, art); };
   form.zusammen.onchange = async () => { await store.setMeta("stundenZusammen", form.zusammen.checked); ansicht(kopf, inhalt, id, art); };
   form.onsubmit = (e) => e.preventDefault();
+  // Akonto / Teil-Aufstellung
+  const teilSpeichern = (aenderung) => { const akt = store.get(id); return feld({ teil: { ...(akt.teil || {}), ...aenderung(akt.teil || {}) } }); };
+  $("#akonto-karte")?.addEventListener("toggle", (e) => store.setMeta("akontoOffen", e.target.open));
+  $("#teil-an")?.addEventListener("change", (e) => teilSpeichern((t) => (e.target.checked ? { an: true, nr: (store.get(id).akontos || []).length + 1, pos: {} } : { an: false, nr: null })));
+  inhalt.querySelectorAll("[data-teil-an]").forEach((el) => el.addEventListener("change", () =>
+    teilSpeichern((t) => ({ pos: { ...(t.pos || {}), [el.dataset.teilAn]: el.checked ? "" : "0" } }))));
+  inhalt.querySelectorAll("[data-teil-menge]").forEach((el) => el.addEventListener("change", () =>
+    teilSpeichern((t) => ({ pos: { ...(t.pos || {}), [el.dataset.teilMenge]: el.value.trim() === "" ? "0" : el.value.trim() } }))));
+  $("#teil-alle")?.addEventListener("click", () => teilSpeichern(() => ({ pos: {} })));
+  $("#teil-keine")?.addEventListener("click", () => teilSpeichern(() => ({ pos: Object.fromEntries(alleVoll.map((p) => [p.key, "0"])) })));
+  $("#teil-naechstes")?.addEventListener("click", () => teilSpeichern(() => ({ nr: (store.get(id).akontos || []).length + 1, pos: {} })));
+  $("#akonto-abziehen")?.addEventListener("change", (e) => feld({ akontoAbziehen: e.target.checked }));
+  inhalt.querySelectorAll("[data-akonto-weg]").forEach((el) => (el.onclick = () => {
+    const n = Number(el.dataset.akontoWeg);
+    if (!confirm(`Akonto Nr. ${n} aus der Liste löschen? Es wird dann nicht mehr abgezogen.`)) return;
+    feld({ akontos: (store.get(id).akontos || []).filter((a) => a.nr !== n) });
+  }));
   inhalt.querySelectorAll("[data-kopie]").forEach((k) => (k.onclick = async () => {
     // Wer den SuperBill-Text kopiert, schreibt gerade die Rechnung: Nummer, Datum und Betrag merken
     festhalten();
@@ -285,7 +341,15 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   // Dazu den Betrag merken (für die Übersicht „Was ist offen?“), immer netto
   const festhalten = async () => {
     const akt = store.get(id);
-    const betrag = netto;
+    if (teilAn) {
+      // Akonto: Nummer, Datum und Betrag in der Liste merken (die Rechnungsnummer bleibt frei für die Schlussrechnung)
+      const liste = (akt.akontos || []).filter((a) => a.nr !== aNr);
+      liste.push({ nr: aNr, datum: dokDatum, betrag: netto, pos: Object.fromEntries(pos.map((p) => [p.key, p.menge])) });
+      liste.sort((x, y) => x.nr - y.nr);
+      await store.speichern({ ...akt, akontos: liste, teil: { ...(akt.teil || {}), nr: aNr } });
+      return;
+    }
+    const betrag = rest;
     if (!akt[`${sk}Nr`]) {
       await store.speichern({ ...akt, [`${sk}Nr`]: nummer, [`${sk}Datum`]: dokDatum, [`${sk}Betrag`]: betrag, ...(sk === "rechnung" ? { rechnungNetto: true } : {}) });
       const n = zahl(nummer);
@@ -294,7 +358,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
       await store.speichern({ ...akt, [`${sk}Betrag`]: betrag, ...(sk === "rechnung" ? { rechnungNetto: true } : {}) });
     }
   };
-  const titel = istAufstellung ? `Aufstellung ${dokDatum} – ${b.name}` : `${ARTEN[art]} ${nummer} – ${b.name}`;
+  const titel = teilAn ? `Akonto-Aufstellung ${aNr} ${dokDatum} – ${b.name}` : istAufstellung ? `Aufstellung ${dokDatum} – ${b.name}` : `${ARTEN[art]} ${nummer} – ${b.name}`;
   // PDF über den Server zu Hause in der Baustelle ablegen (läuft im Hintergrund)
   const melden = (text) => {
     pdfMeldung = { id, art, text, zeit: Date.now() };
@@ -307,7 +371,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
       await sync.jetzt(); // erst abgleichen, damit der Server die (evtl. neue) Baustelle kennt
       const res = await sync.roh("/api/dokument/pdf", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ baustelleId: id, art, nummer, datum: dokDatum, titel, html: $(".dok").outerHTML }),
+        body: JSON.stringify({ baustelleId: id, art, nummer: teilAn ? `akonto${aNr}` : nummer, datum: dokDatum, titel, html: $(".dok").outerHTML }),
       }, 120000);
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.fehler || "Fehler " + res.status);
@@ -326,13 +390,13 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
     if (!pdfDatei) return;
     await sync.jetzt();
     const akt = store.get(id);
-    const was = { angebot: `unser Angebot Nr. ${nummer}`, rechnung: `unsere Rechnung Nr. ${nummer}`, aufstellung: "die Aufstellung der ausgeführten Arbeiten" }[art];
+    const was = { angebot: `unser Angebot Nr. ${nummer}`, rechnung: `unsere Rechnung Nr. ${nummer}`, aufstellung: teilAn ? `die Akonto-Aufstellung Nr. ${aNr}` : "die Aufstellung der ausgeführten Arbeiten" }[art];
     const gruss = [f.name, f.kontakt].filter(Boolean).join("\n");
     const andere = store.von("datei", id).filter((d) => d.id !== pdfDatei.id && d.quelle !== "E-Mail" && d.art !== "dokument");
     const gesendet = await mailDialog({
       titel: `${ARTEN[art]} an Kunden senden`,
       an: akt.email || "",
-      betreff: `${istAufstellung ? `Aufstellung – ${akt.name}` : `${ARTEN[art]} Nr. ${nummer} – ${akt.name}`}`,
+      betreff: `${teilAn ? `Akonto-Aufstellung Nr. ${aNr} – ${akt.name}` : istAufstellung ? `Aufstellung – ${akt.name}` : `${ARTEN[art]} Nr. ${nummer} – ${akt.name}`}`,
       text: `Guten Tag${akt.kunde ? " " + akt.kunde : ""},\n\nanbei erhalten Sie ${was} für „${akt.name}“.\nBei Fragen melden Sie sich gerne.\n\nMit freundlichen Grüßen\n${gruss}`,
       anhaenge: [{ id: pdfDatei.id, name: pdfDatei.name, an: true }, ...andere.map((d) => ({ id: d.id, name: d.name, an: false }))],
       oben: akt.email ? "" : `<p class="warnbox klein">Für diese Baustelle ist noch keine E-Mail-Adresse eingetragen.</p>`,

@@ -740,3 +740,11 @@ small.unterschrieben { color: var(--gruen); font-weight: 600; font-size: 12px; m
   .wv-tabelle td .wv-klein, .wv-beschreibung { font-size: 8.2px; }
   .wv-klein { font-size: 8.8px; }
 }
+
+/* Akonto / Teil-Aufstellung */
+.akonto-karte summary { cursor: pointer; }
+.teil-liste { display: grid; gap: 6px; margin: 8px 0; }
+.teil-zeile { display: grid; grid-template-columns: auto 1fr 90px auto; gap: 8px; align-items: center; }
+.teil-zeile .teil-menge { width: 100%; text-align: right; }
+.akonto-liste { margin-top: 8px; display: grid; gap: 4px; }
+.dok-zahlen.dok-akonto { font-weight: normal; }

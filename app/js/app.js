@@ -192,7 +192,7 @@ function tabInfo(b, ziel) {
   const ART = { plan: "📐 Plan", angebot: "📄 Angebot" };
   const zeile = (l, v) => (v ? `<div class="zeile"><span class="leise">${l}</span><span>${v}</span></div>` : "");
   const angebot = b.angebotNr && `Nr. ${esc(b.angebotNr)}${b.angebotDatum ? " vom " + datum(b.angebotDatum) : ""} · ${b.angebotAntwort === "angenommen" || b.rechnungNr ? "angenommen" : b.angebotAntwort === "abgelehnt" ? "abgelehnt" : b.angebotGesendet ? "gesendet, keine Antwort" : "noch nicht gesendet"}`;
-  const rechnung = b.rechnungNr ? `Nr. ${esc(b.rechnungNr)} · ${euro(b.rechnungNetto && b.rechnungBetrag != null ? b.rechnungBetrag : dokument.betraege(b).netto)} netto · ${b.bezahlt ? "bezahlt am " + datum(b.bezahlt) : `<b class="warn">offen</b> <button class="btn klein-btn" id="bezahlt">✓ Bezahlt</button>`}`
+  const rechnung = b.rechnungNr ? `Nr. ${esc(b.rechnungNr)} · ${euro(b.rechnungNetto && b.rechnungBetrag != null ? b.rechnungBetrag : dokument.betraege(b).rest)} netto · ${b.bezahlt ? "bezahlt am " + datum(b.bezahlt) : `<b class="warn">offen</b> <button class="btn klein-btn" id="bezahlt">✓ Bezahlt</button>`}`
     : b.keineRechnung && b.angebotAntwort === "angenommen" && "schon abgerechnet (vor der App)";
   const icon = (d) => (d.mime === "application/pdf" ? "📄" : /^image\//.test(d.mime || "") ? "🖼" : /^text\//.test(d.mime || "") ? "📝" : "📎");
   ziel.innerHTML = `

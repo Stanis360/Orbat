@@ -8,7 +8,7 @@ import { mailDialog } from "./senden.js";
 import { $, esc, zahl, fmt, euro, heute } from "./ui.js";
 
 // Rechnungsbetrag immer netto (die Rechnung mit MwSt. macht SuperBill). Früher gemerkte Beträge waren mit MwSt. → neu rechnen.
-const rechnungNetto = (b) => (b.rechnungNetto && b.rechnungBetrag != null ? b.rechnungBetrag : betraege(b).netto);
+const rechnungNetto = (b) => (b.rechnungNetto && b.rechnungBetrag != null ? b.rechnungBetrag : betraege(b).rest);
 const NACHFASSEN_NACH = 10; // Tage ohne Antwort, ab denen ein Angebot zum Nachfassen markiert wird
 const FAELLIG_NACH = 30; // Tage, ab denen eine Rechnung als überfällig gilt
 const BEZAHLT_ZEIGEN = 60; // bezahlte Rechnungen so lange noch unten anzeigen
@@ -136,7 +136,7 @@ export function ansicht(kopf, inhalt) {
     const b = store.get(k.dataset.abgerechnet);
     const nr = prompt(`Rechnungs-Nr. für „${b.name}“ (leer lassen, wenn egal):`, "");
     if (nr === null) return;
-    await setzen(b.id, { rechnungNr: nr.trim() || "–", rechnungDatum: heute(), rechnungBetrag: betraege(b).netto, rechnungNetto: true });
+    await setzen(b.id, { rechnungNr: nr.trim() || "–", rechnungDatum: heute(), rechnungBetrag: betraege(b).rest, rechnungNetto: true });
   }));
   inhalt.querySelectorAll("[data-kalk]").forEach((k) => (k.onclick = async () => { await store.setMeta("kalkAlle", k.dataset.kalk === "1"); neu(); }));
   inhalt.querySelectorAll("[data-nachfassen]").forEach((k) => (k.onclick = () => nachfassen(store.get(k.dataset.nachfassen), neu)));
