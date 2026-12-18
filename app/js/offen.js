@@ -7,6 +7,8 @@ import { betraege, firma } from "./dokument.js";
 import { mailDialog } from "./senden.js";
 import { $, esc, zahl, fmt, euro, heute } from "./ui.js";
 
+// Rechnungsbetrag immer netto (die Rechnung mit MwSt. macht SuperBill). Früher gemerkte Beträge waren mit MwSt. → neu rechnen.
+const rechnungNetto = (b) => (b.rechnungNetto && b.rechnungBetrag != null ? b.rechnungBetrag : betraege(b).netto);
 const NACHFASSEN_NACH = 10; // Tage ohne Antwort, ab denen ein Angebot zum Nachfassen markiert wird
 const FAELLIG_NACH = 30; // Tage, ab denen eine Rechnung als überfällig gilt
 const BEZAHLT_ZEIGEN = 60; // bezahlte Rechnungen so lange noch unten anzeigen
@@ -29,7 +31,7 @@ function listen() {
     .map((b) => ({ b, betrag: betraege(b).netto }))
     .filter((x) => x.betrag > 0);
   const rechnungen = alle.filter((b) => b.rechnungNr && !b.bezahlt)
-    .map((b) => ({ b, betrag: b.rechnungBetrag ?? betraege(b).brutto, tage: tageSeit(b.rechnungDatum) }))
+    .map((b) => ({ b, betrag: rechnungNetto(b), tage: tageSeit(b.rechnungDatum) }))
     .sort((x, y) => (y.tage ?? 0) - (x.tage ?? 0));
   const bezahlt = alle.filter((b) => b.rechnungNr && b.bezahlt && tageSeit(b.bezahlt) <= BEZAHLT_ZEIGEN)
     .sort((x, y) => y.bezahlt.localeCompare(x.bezahlt));
@@ -101,7 +103,7 @@ export function ansicht(kopf, inhalt) {
       </div>`).join("") || `<p class="leise klein">Keine offenen Rechnungen.</p>`}
     </div>
     ${bezahlt.length ? `<details class="karte"><summary class="klein">Zuletzt bezahlt (${bezahlt.length})</summary>
-      ${bezahlt.map((b) => `<div class="zeile klein"><span>${esc(b.name)} · Nr. ${esc(b.rechnungNr)}</span><span>${b.rechnungBetrag != null ? euro(b.rechnungBetrag) + " · " : ""}${kurz(b.bezahlt)} <button class="mini" data-unbezahlt="${b.id}" title="Doch nicht bezahlt">↺</button></span></div>`).join("")}
+      ${bezahlt.map((b) => `<div class="zeile klein"><span>${esc(b.name)} · Nr. ${esc(b.rechnungNr)}</span><span>${euro(rechnungNetto(b))} · ${kurz(b.bezahlt)} <button class="mini" data-unbezahlt="${b.id}" title="Doch nicht bezahlt">↺</button></span></div>`).join("")}
     </details>` : ""}
 
     <h2>📊 Nachkalkulation</h2>
@@ -134,7 +136,7 @@ export function ansicht(kopf, inhalt) {
     const b = store.get(k.dataset.abgerechnet);
     const nr = prompt(`Rechnungs-Nr. für „${b.name}“ (leer lassen, wenn egal):`, "");
     if (nr === null) return;
-    await setzen(b.id, { rechnungNr: nr.trim() || "–", rechnungDatum: heute(), rechnungBetrag: betraege(b).brutto });
+    await setzen(b.id, { rechnungNr: nr.trim() || "–", rechnungDatum: heute(), rechnungBetrag: betraege(b).netto, rechnungNetto: true });
   }));
   inhalt.querySelectorAll("[data-kalk]").forEach((k) => (k.onclick = async () => { await store.setMeta("kalkAlle", k.dataset.kalk === "1"); neu(); }));
   inhalt.querySelectorAll("[data-nachfassen]").forEach((k) => (k.onclick = () => nachfassen(store.get(k.dataset.nachfassen), neu)));
@@ -163,13 +165,13 @@ async function nachfassen(b, danach) {
 async function erinnern(b, danach) {
   await sync.jetzt().catch(() => {});
   const f = firma();
-  const betrag = b.rechnungBetrag ?? betraege(b).brutto;
+  // ohne Betrag: die App kennt nur netto, die echte Rechnung (mit MwSt.) kommt aus SuperBill
   const anh = [pdfVon(b, `rechnung:${b.rechnungNr}`), pdfVon(b, `aufstellung:${b.rechnungNr}`)].filter(Boolean);
   const gesendet = await mailDialog({
     titel: "Zahlungserinnerung",
     an: b.email || "",
     betreff: `Zahlungserinnerung – Rechnung Nr. ${b.rechnungNr}`,
-    text: `Guten Tag${b.kunde ? " " + b.kunde : ""},\n\nsicher ist es im Alltag untergegangen: Unsere Rechnung Nr. ${b.rechnungNr} vom ${kurz(b.rechnungDatum)} über ${z2(betrag)} € für „${b.name}“ ist noch offen. Wir bitten Sie, den Betrag in den nächsten Tagen zu überweisen.${f.iban ? `\n\nBankverbindung: IBAN ${f.iban}${f.bank ? " (" + f.bank + ")" : ""}` : ""}\n\nFalls Sie die Zahlung bereits veranlasst haben, betrachten Sie diese Nachricht bitte als gegenstandslos.\n\nMit freundlichen Grüßen\n${gruss()}`,
+    text: `Guten Tag${b.kunde ? " " + b.kunde : ""},\n\nsicher ist es im Alltag untergegangen: Unsere Rechnung Nr. ${b.rechnungNr} vom ${kurz(b.rechnungDatum)} für „${b.name}“ ist noch offen. Wir bitten Sie, den Betrag in den nächsten Tagen zu überweisen.${f.iban ? `\n\nBankverbindung: IBAN ${f.iban}${f.bank ? " (" + f.bank + ")" : ""}` : ""}\n\nFalls Sie die Zahlung bereits veranlasst haben, betrachten Sie diese Nachricht bitte als gegenstandslos.\n\nMit freundlichen Grüßen\n${gruss()}`,
     anhaenge: anh.map((d) => ({ id: d.id, name: d.name, an: true })),
     oben: b.email ? "" : `<p class="warnbox klein">Für diese Baustelle ist noch keine E-Mail-Adresse eingetragen.</p>`,
   });

@@ -43,7 +43,7 @@ export function dokumentHtml(b, u) {
       ${mat.length ? `<table><tr><th>Datum</th><th>Material</th><th class="r">Menge</th>${p ? `<th class="r">€/Einh.</th><th class="r">Betrag</th>` : ""}</tr>
       ${mat.map((m) => `<tr><td>${kurzDatum(m.datum)}</td><td>${esc(m.bezeichnung)}</td><td class="r">${fmt(zahl(m.menge) || 0, 3)} ${esc(m.einheit || "")}</td>${p ? `<td class="r">${zahl(m.vk) != null ? euro(zahl(m.vk)) : ""}</td><td class="r">${preise.matVk(m) != null ? euro(preise.matVk(m)) : ""}</td>` : ""}</tr>`).join("")}
       ${p ? `<tr class="summe"><td colspan="4">Summe</td><td class="r">${euro(matVk)}</td></tr>` : ""}</table>` : "<p>Kein Material in diesem Zeitraum.</p>"}
-      ${p && stdVk + matVk ? `<table class="endsumme"><tr class="summe"><td>Summe netto (zzgl. MwSt.)</td><td class="r">${euro(stdVk + matVk)}</td></tr></table>` : ""}`;
+      ${p && stdVk + matVk ? `<table class="endsumme"><tr class="summe"><td>Summe netto</td><td class="r">${euro(stdVk + matVk)}</td></tr></table>` : ""}`;
     satz = "Die oben aufgeführten Arbeitsstunden und Materialien werden bestätigt.";
   } else {
     const ar = arbeiten(b);

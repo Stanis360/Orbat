@@ -57,7 +57,8 @@ export function positionen(b, { stundenZusammen }) {
   return pos;
 }
 
-// Beträge wie auf dem Dokument: Summen je Block (Material / Arbeit), Nachlass in % je Block, MwSt.
+// Beträge wie auf dem Dokument: Summen je Block (Material / Arbeit), Nachlass in % je Block.
+// Ohne MwSt.: Die Rechnung macht SuperBill (SDI), die App rechnet nur netto.
 // Positionen ohne Kundenpreis (z.B. Verbrauchsmaterial wie Silikon-Tuben) kommen nicht aufs Dokument.
 const r2 = (n) => Math.round(n * 100) / 100;
 export function betraege(b) {
@@ -73,8 +74,7 @@ export function betraege(b) {
   const waren = r2(Object.values(summe).reduce((a, x) => a + x, 0));
   const rabatte = r2(Object.values(rabatt).reduce((a, x) => a + x, 0));
   const netto = r2(waren - rabatte);
-  const steuer = r2((netto * satz) / 100);
-  return { satz, allePos, pos, nachlass, summe, rabatt, waren, rabatte, netto, steuer, brutto: r2(netto + steuer) };
+  return { satz, allePos, pos, nachlass, summe, rabatt, waren, rabatte, netto, steuer: 0, brutto: netto };
 }
 
 // Satz für die Rechnung in SuperBill, mit Platzhaltern aus den Firmendaten
@@ -107,14 +107,10 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   if (!ARTEN[art]) art = "angebot";
   kopf(ARTEN[art], `#/b/${id}`);
   const f = firma();
-  const satz = preise.mwst(b);
-  // Angebot: ohne MwSt.-Angaben, Kundendaten-Zeile und Bankbereich
+  // Überall ohne MwSt. (Rechnung macht SuperBill); Angebot zusätzlich ohne Bankbereich
   const istAngebot = art === "angebot";
-  // USt.-Spalte und Kundendaten-Zeile nur auf der Rechnung (nicht bei Angebot und Aufstellung)
-  const ohneUst = art !== "rechnung";
-  const ustTd = ohneUst ? "" : `<td class="r">${fmt(satz)}</td>`;
-  const leerTd = ohneUst ? "" : "<td></td>";
-  const spalten = ohneUst ? 6 : 7;
+  const ohneUst = true;
+  const ustTd = "", leerTd = "", spalten = 6;
   const zusammen = store.getMeta("stundenZusammen", false);
   const aufteilen = store.getMeta("aufteilen", true);
   const { allePos, pos, nachlass, summe, rabatt, waren, rabatte, netto, steuer } = betraege(b);
@@ -152,14 +148,13 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
       ${kontrolleKarte(b)}
       <details class="karte dok-optionen" id="dok-optionen" ${store.getMeta("dokOptionen", false) ? "open" : ""}>
         <summary><b>Nummer, Datum, Einleitung, Nachlass</b>
-          <small class="leise">${esc([istAufstellung ? "" : "Nr. " + nummer, datumText, istAngebot ? "" : `MwSt. ${fmt(satz)} %`, nachlass.material || nachlass.arbeit ? `Nachlass ${[nachlass.material && fmt(nachlass.material) + " % Material", nachlass.arbeit && fmt(nachlass.arbeit) + " % Arbeit"].filter(Boolean).join(", ")}` : "", text ? "" : "ohne Einleitung"].filter(Boolean).join(" · "))}</small>
+          <small class="leise">${esc([istAufstellung ? "" : "Nr. " + nummer, datumText, nachlass.material || nachlass.arbeit ? `Nachlass ${[nachlass.material && fmt(nachlass.material) + " % Material", nachlass.arbeit && fmt(nachlass.arbeit) + " % Arbeit"].filter(Boolean).join(", ")}` : "", text ? "" : "ohne Einleitung"].filter(Boolean).join(" · "))}</small>
         </summary>
         <form class="form" id="dok-form">
         <div class="felder">
           <label class="feld halb"><span>${istAufstellung ? "Rechnungs-Nr. (nur für den SuperBill-Satz)" : "Nummer"}</span><input name="nr" value="${esc(nummer)}"></label>
           <label class="feld halb"><span>Datum</span><input name="datum" type="date" value="${esc(dokDatum)}"></label>
           <label class="feld"><span>Einleitung (erste Zeile, z.B. „Liefern und verlegen der Wand- und Bodenfliesen für das Bad“)</span><input name="text" value="${esc(text)}"></label>
-          <label class="feld halb" ${istAngebot ? "hidden" : ""}><span>MwSt.</span><select name="mwst">${mwstOptionen(b.mwst || "").map(([k, l]) => `<option value="${esc(k)}" ${k === (b.mwst || "") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
           <label class="feld halb"><span>Nachlass Material %</span><input name="nachlassMaterial" inputmode="decimal" value="${esc(b.nachlassMaterial || "")}" placeholder="0"></label>
           <label class="feld halb"><span>Nachlass Arbeit %</span><input name="nachlassArbeit" inputmode="decimal" value="${esc(b.nachlassArbeit || "")}" placeholder="0"></label>
           <label class="feld check halb"><input type="checkbox" name="zusammen" ${zusammen ? "checked" : ""}><span>Stunden zusammenfassen</span></label>
@@ -168,7 +163,6 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
         </form>
         <div class="knopfreihe"><button class="btn klein-btn" type="button" id="kunde">✎ Kundendaten &amp; Baustelle</button></div>
       </details>
-      ${satz === 0 && !f.hinweis0 && !istAngebot ? `<p class="warnbox">0 % MwSt.: Es ist noch kein Hinweistext hinterlegt (z.B. zur Umkehr der Steuerschuldnerschaft). <a class="link" href="#/einstellungen/firma">In den Firmendaten eintragen</a></p>` : ""}
       ${art !== "angebot" ? `<div class="karte superbill">
         <b>Für SuperBill</b> <small class="leise">– Text und Beträge für die elektronische Rechnung</small>
         ${fehlt.length ? `<p class="warnbox klein">Für den Satz fehlt noch: ${fehlt.join(", ")}. <a class="link" href="#" id="sb-daten">Jetzt eintragen</a></p>` : ""}
@@ -176,8 +170,6 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
         ${b.satzRechnung ? `<p class="leise klein">Eigener Satz für diese Baustelle. <a class="link" href="#" id="sb-vorlage">Wieder die Vorlage einsetzen</a></p>` : ""}
         <div class="sb-betraege">
           <span>Netto <b id="sb-netto">${z2(netto)}</b> <button class="btn klein-btn" data-kopie="sb-netto">Kopieren</button></span>
-          <span>MwSt. ${fmt(satz)} % <b>${z2(steuer)}</b></span>
-          <span>Gesamt <b>${z2(netto + steuer)}</b></span>
         </div>
         <small class="leise">Änderungen hier gelten nur für diese Baustelle. Die Vorlage für alle änderst du unter Mehr → Firmendaten.</small>
       </div>` : ""}
@@ -241,23 +233,15 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
           <div class="zelle"><small>IBAN - SWIFT</small><b>${esc([f.iban, f.bic].filter(Boolean).join(" - "))}&nbsp;</b></div>
           <div class="zelle"><small>IBAN - SWIFT</small><b>&nbsp;</b></div>
         </div>`}
-        <table class="dok-steuer ${istAufstellung ? "mit-rand" : ""}">
-          <tr><th>USt.-Id. - Bezeichnung</th><th class="r">Nettobetrag</th><th class="r">Steuersatz</th><th class="r">MWSt.</th></tr>
-          <tr><td>${fmt(satz)} - MwSt. ${fmt(satz)}%</td><td class="r">${z2(netto)}</td><td class="r">${z2(satz)}%</td><td class="r">${z2(steuer)}</td></tr>
-        </table>
         <div class="dok-details">
           <div class="dok-details-titel">Betrag Details</div>
           <div class="dok-raster sechs">
             <div class="zelle"><small>Waren und Dienstleistungen</small><b class="r">${z2(waren)}</b></div>
             <div class="zelle"><small>Rabatte</small><b class="r">${rabatte ? "-" : ""}${z2(rabatte)}</b></div>
-            <div class="zelle"><small>Anzahlungen</small><b class="r">0,00</b></div>
-            <div class="zelle"><small>Steuer gesamt</small><b class="r">${z2(steuer)}</b></div>
             <div class="zelle"><small>Nettobetrag</small><b class="r">${z2(netto)}</b></div>
-            <div class="zelle"><small>Gesamtbetrag des Dokuments</small><b class="r">${z2(netto + steuer)}</b></div>
           </div>
-          <div class="dok-zahlen"><span>Zu zahlen gesamt</span><b>${z2(netto + steuer)}</b></div>
+          <div class="dok-zahlen"><span>Gesamt netto</span><b>${z2(netto)}</b></div>
         </div>
-        ${satz === 0 && f.hinweis0 ? `<p class="dok-fusstext dok-hinweis0">${esc(f.hinweis0)}</p>` : ""}
         ${f.fusstext ? `<p class="dok-fusstext">${esc(f.fusstext)}</p>` : ""}
       </footer>`}
     </article>
@@ -276,7 +260,6 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   form.nr.onchange = () => feld({ [`${sk}Nr`]: form.nr.value.trim() });
   form.datum.onchange = () => feld({ [`${sk}Datum`]: form.datum.value });
   form.text.onchange = () => feld({ [`${sk}Text`]: form.text.value.trim() });
-  form.mwst.onchange = () => feld({ mwst: form.mwst.value.trim() });
   form.nachlassMaterial.onchange = () => feld({ nachlassMaterial: form.nachlassMaterial.value.trim() });
   form.nachlassArbeit.onchange = () => feld({ nachlassArbeit: form.nachlassArbeit.value.trim() });
   form.aufteilen.onchange = async () => { await store.setMeta("aufteilen", form.aufteilen.checked); ansicht(kopf, inhalt, id, art); };
@@ -299,16 +282,16 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   $("#kunde-fehlt")?.addEventListener("click", (e) => { e.preventDefault(); $("#kunde").click(); });
   $("#kunde").onclick = () => kundeBearbeiten(store.get(id)).then(() => ansicht(kopf, inhalt, id, art));
   // Nummer und Datum beim ersten Drucken/Ablegen festhalten und den Zähler weiterzählen
-  // Dazu den Betrag merken (für die Übersicht „Was ist offen?“): Angebot netto, Rechnung mit MwSt.
+  // Dazu den Betrag merken (für die Übersicht „Was ist offen?“), immer netto
   const festhalten = async () => {
     const akt = store.get(id);
-    const betrag = istAngebot ? netto : r2(netto + steuer);
+    const betrag = netto;
     if (!akt[`${sk}Nr`]) {
-      await store.speichern({ ...akt, [`${sk}Nr`]: nummer, [`${sk}Datum`]: dokDatum, [`${sk}Betrag`]: betrag });
+      await store.speichern({ ...akt, [`${sk}Nr`]: nummer, [`${sk}Datum`]: dokDatum, [`${sk}Betrag`]: betrag, ...(sk === "rechnung" ? { rechnungNetto: true } : {}) });
       const n = zahl(nummer);
       if (n != null && n >= nr(sk)) await firmaSpeichern({ [`nr_${sk}`]: String(n + 1) });
     } else if (akt[`${sk}Betrag`] !== betrag) {
-      await store.speichern({ ...akt, [`${sk}Betrag`]: betrag });
+      await store.speichern({ ...akt, [`${sk}Betrag`]: betrag, ...(sk === "rechnung" ? { rechnungNetto: true } : {}) });
     }
   };
   const titel = istAufstellung ? `Aufstellung ${dokDatum} – ${b.name}` : `${ARTEN[art]} ${nummer} – ${b.name}`;
@@ -404,8 +387,6 @@ export function firmaFormular() {
         <label class="feld"><span>Bank</span><input name="bank" value="${esc(f.bank || "")}"></label>
         <label class="feld halb"><span>IBAN</span><input name="iban" value="${esc(f.iban || "")}" autocapitalize="characters"></label>
         <label class="feld halb"><span>BIC / SWIFT (optional)</span><input name="bic" value="${esc(f.bic || "")}" autocapitalize="characters"></label>
-        <label class="feld"><span>Hinweis bei 0 % MwSt. (erscheint dann auf Angebot, Rechnung und Aufstellung)</span><textarea name="hinweis0" rows="2" placeholder="z.B. Vermerk zur Umkehr der Steuerschuldnerschaft (Reverse Charge) – Wortlaut vom Steuerberater">${esc(f.hinweis0 || "")}</textarea></label>
-        <label class="feld halb"><span>MwSt. % (Standard)</span><input name="mwst" inputmode="decimal" value="${esc(f.mwst ?? store.getMeta("mwst", "20"))}"></label>
         <label class="feld halb"><span>Nächste Angebots-Nr.</span><input name="nr_angebot" inputmode="numeric" value="${esc(String(nr("angebot")))}"></label>
         <label class="feld halb"><span>Nächste Rechnungs-Nr.</span><input name="nr_rechnung" inputmode="numeric" value="${esc(String(nr("rechnung")))}"></label>
         <label class="feld"><span>Satz für die Rechnung (SuperBill) – Platzhalter: {baugenehmigung} {bauparzelle} {adresse} {kunde} {baustelle} {nummer} {datum} {einleitung}</span><textarea name="satzVorlage" rows="3" placeholder="${esc(STANDARD_SATZ)}">${esc(f.satzVorlage || "")}</textarea></label>

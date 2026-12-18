@@ -149,7 +149,6 @@ const baustelleFelder = (b) => [
   { n: "adresse", l: "Adresse" },
   { n: "beginn", l: "Beginn", typ: "date", halb: true, standard: heute() },
   { n: "ende", l: "Fertig bis", typ: "date", halb: true },
-  { n: "mwst", l: "MwSt.", typ: "select", opt: dokument.mwstOptionen(b?.mwst || ""), halb: true },
   { n: "baugenehmigung", l: "Baugenehmigung (Nr. / Datum)", halb: true, platzhalter: "z.B. Nr. 45/2026 vom 12.03.2026" },
   { n: "bauparzelle", l: "Bauparzelle / K.G.", halb: true, platzhalter: "z.B. Bp. 123, K.G. Gais" },
   { n: "notiz", l: "Notizen", typ: "textarea" },
@@ -185,7 +184,7 @@ function tabInfo(b, ziel) {
   const ART = { plan: "📐 Plan", angebot: "📄 Angebot" };
   const zeile = (l, v) => (v ? `<div class="zeile"><span class="leise">${l}</span><span>${v}</span></div>` : "");
   const angebot = b.angebotNr && `Nr. ${esc(b.angebotNr)}${b.angebotDatum ? " vom " + datum(b.angebotDatum) : ""} · ${b.angebotAntwort === "angenommen" || b.rechnungNr ? "angenommen" : b.angebotAntwort === "abgelehnt" ? "abgelehnt" : b.angebotGesendet ? "gesendet, keine Antwort" : "noch nicht gesendet"}`;
-  const rechnung = b.rechnungNr ? `Nr. ${esc(b.rechnungNr)}${b.rechnungBetrag != null ? " · " + euro(b.rechnungBetrag) : ""} · ${b.bezahlt ? "bezahlt am " + datum(b.bezahlt) : `<b class="warn">offen</b> <button class="btn klein-btn" id="bezahlt">✓ Bezahlt</button>`}`
+  const rechnung = b.rechnungNr ? `Nr. ${esc(b.rechnungNr)} · ${euro(b.rechnungNetto && b.rechnungBetrag != null ? b.rechnungBetrag : dokument.betraege(b).netto)} netto · ${b.bezahlt ? "bezahlt am " + datum(b.bezahlt) : `<b class="warn">offen</b> <button class="btn klein-btn" id="bezahlt">✓ Bezahlt</button>`}`
     : b.keineRechnung && b.angebotAntwort === "angenommen" && "schon abgerechnet (vor der App)";
   const icon = (d) => (d.mime === "application/pdf" ? "📄" : /^image\//.test(d.mime || "") ? "🖼" : /^text\//.test(d.mime || "") ? "📝" : "📎");
   ziel.innerHTML = `
@@ -214,7 +213,6 @@ function tabInfo(b, ziel) {
       ${zeile("E-Mail", b.email && `<a class="link" href="mailto:${esc(b.email)}">${esc(b.email)}</a>`)}
       ${zeile("Adresse", b.adresse && `<a class="link" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(b.adresse)}">${esc(b.adresse)}</a>`)}
       ${zeile("Zeitraum", [b.beginn && "ab " + datum(b.beginn), b.ende && "bis " + datum(b.ende)].filter(Boolean).join(" "))}
-      ${zeile("MwSt.", `${fmt(preise.mwst(b))} %${b.mwst ? "" : " (Standard)"}`)}
       ${zeile("Angebot", angebot)}
       ${zeile("Rechnung", rechnung)}
       ${zeile("Baugenehmigung", esc(b.baugenehmigung))}
@@ -477,7 +475,7 @@ function ansichtBericht(id) {
   const mitFotos = store.getMeta("berichtFotos", true);
   const mitPreisen = store.getMeta("berichtPreise", true);
   const s = summen(id);
-  const netto = s.stdVk + s.matVk, satzMwst = preise.mwst(b);
+  const netto = s.stdVk + s.matVk;
   const betrag = (v) => (v == null ? "" : euro(v));
   inhalt.innerHTML = `
     <div class="knopfreihe nicht-drucken"><button class="btn primaer" onclick="print()">🖨 Drucken / als PDF speichern</button>
@@ -500,9 +498,7 @@ function ansichtBericht(id) {
       ${mitPreisen && netto ? `<table class="endsumme">
         <tr><td>Arbeitszeit</td><td class="r">${euro(s.stdVk)}</td></tr>
         <tr><td>Material</td><td class="r">${euro(s.matVk)}</td></tr>
-        <tr class="summe"><td>Summe netto</td><td class="r">${euro(netto)}</td></tr>
-        <tr><td>zzgl. ${fmt(satzMwst)} % MwSt.</td><td class="r">${euro((netto * satzMwst) / 100)}</td></tr>
-        <tr class="summe gross"><td>Gesamt brutto</td><td class="r">${euro(netto * (1 + satzMwst / 100))}</td></tr>
+        <tr class="summe gross"><td>Summe netto</td><td class="r">${euro(netto)}</td></tr>
       </table>` : ""}
       <h3>Maße</h3>
       ${masse.length ? `<table><tr><th>Bereich</th><th>Was</th><th>Maße</th><th class="r">Ergebnis</th></tr>
