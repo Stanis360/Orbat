@@ -79,7 +79,7 @@ export function ansicht(kopf, inhalt) {
           <button class="btn klein-btn" data-antwort="angenommen" data-id="${b.id}">${ic("check")} Angenommen</button>
           <button class="btn klein-btn" data-antwort="abgelehnt" data-id="${b.id}">${ic("x")} Abgelehnt</button>
         </div>
-      </div>`).join("") || `<p class="leise klein">Keine offenen Angebote. Ein Angebot erscheint hier, sobald du es druckst, als PDF ablegst oder sendest.</p>`}
+      </div>`).join("") || `<p class="leise klein">Keine. Ein Angebot kommt hierher, sobald du es druckst, ablegst oder sendest.</p>`}
     </div>
 
     ${ohneRechnung.length ? `<h2>Fertig, aber noch keine Rechnung <small class="leise">${ohneRechnung.length}</small></h2>
@@ -101,14 +101,14 @@ export function ansicht(kopf, inhalt) {
           <button class="btn primaer klein-btn" data-bezahlt="${b.id}">${ic("check")} Bezahlt</button>
           <button class="btn klein-btn" data-erinnern="${b.id}">${ic("mail")} Zahlungserinnerung</button>
         </div>
-      </div>`).join("") || `<p class="leise klein">Keine offenen Rechnungen.</p>`}
+      </div>`).join("") || `<p class="leise klein">Keine.</p>`}
     </div>
     ${bezahlt.length ? `<details class="karte"><summary class="klein">Zuletzt bezahlt (${bezahlt.length})</summary>
       ${bezahlt.map((b) => `<div class="zeile klein"><span>${esc(b.name)} · Nr. ${esc(b.rechnungNr)}</span><span>${euro(rechnungNetto(b))} · ${kurz(b.bezahlt)} <button class="mini" data-unbezahlt="${b.id}" title="Doch nicht bezahlt">↺</button></span></div>`).join("")}
     </details>` : ""}
 
     <h2>Nachkalkulation</h2>
-    <p class="leise klein">Was nach Abzug des Material-Einkaufs pro Arbeitsstunde übrig bleibt (Umsatz netto mit Nachlass − Einkaufspreise, geteilt durch die Stunden).</p>
+    <p class="leise klein">Was pro Arbeitsstunde übrig bleibt, nach dem Material-Einkauf</p>
     <div class="filter">
       <button class="chip ${kalkAlle ? "" : "aktiv"}" data-kalk="0">Laufende &amp; letzte 3 Monate</button>
       <button class="chip ${kalkAlle ? "aktiv" : ""}" data-kalk="1">Alle</button>

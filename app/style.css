@@ -691,8 +691,6 @@ small.unterschrieben { color: var(--gruen); font-weight: 600; font-size: 12px; m
 .am-formate .chip { padding: 6px 12px; font-size: 14px; color: var(--text); }
 
 /* Alte Angebote einlesen */
-#altangebote, #konzession { width: 100%; margin-top: 14px; }
-#konzession { margin-top: 8px; }
 .konz-knoepfe { display: flex; gap: 6px; flex-shrink: 0; }
 .altangebot h4 { margin: 14px 0 0; font-size: 15px; }
 .altangebot .am-werte input[name=menge] { width: 82px; }
@@ -761,3 +759,47 @@ small.unterschrieben { color: var(--gruen); font-weight: 600; font-size: 12px; m
 .teil-zeile .teil-menge { width: 100%; text-align: right; }
 .akonto-liste { margin-top: 8px; display: grid; gap: 4px; }
 .dok-zahlen.dok-akonto { font-weight: normal; }
+
+/* ---------- Startseite: Einlesen als ruhige Zeile ---------- */
+.einlesen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 20px; }
+.einlesen .chip { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
+
+/* ---------- Designs (wählbar unter Mehr › Design) ---------- */
+.design-wahl .menue-punkt { cursor: pointer; }
+.design-wahl input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--primaer); }
+.design-wahl .menue-punkt > .design-farben { display: flex; flex: none; }
+.design-farben span { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--karte); margin-left: -6px; box-shadow: 0 0 0 1px var(--linie); }
+.design-farben span:first-child { margin-left: 0; }
+.design-wahl small { display: block; }
+html[data-design] { color-scheme: light; }
+html[data-design=signal] {
+  --bg: #f6f6f3; --karte: #ffffff; --text: #111111; --leise: #4d4d48; --linie: #cfcec8;
+  --primaer: #161616; --primaer-text: #ffffff; --akzent: #f5b800; --link: #8a5c00;
+  --rot: #c92a2a; --gruen: #2b8a3e; --orange: #d9480f; --blau: #1864ab;
+}
+html[data-design=signal] .karte, html[data-design=signal] .btn, html[data-design=signal] .chip, html[data-design=signal] .suchzeile input { border-width: 1.5px; }
+html[data-design=signal] .btn.primaer, html[data-design=signal] .fab { background: var(--akzent); color: #111; }
+html[data-design=signal] .zahlen b, html[data-design=signal] .wert { font-weight: 700; }
+html[data-design=signal] .hauptnav a.aktiv::before { height: 4px; }
+
+html[data-design=stein] {
+  --bg: #ebe7e0; --karte: #faf8f4; --text: #2a2723; --leise: #6f695f; --linie: #dad3c7;
+  --primaer: #474c52; --primaer-text: #ffffff; --akzent: #b4532a; --link: #9a431f;
+  --rot: #b3261e; --gruen: #3d7a3a; --orange: #c2620c; --blau: #3b6a9a;
+  --radius: 10px;
+}
+html[data-design=stein] .btn.primaer, html[data-design=stein] .fab { background: var(--akzent); }
+html[data-design=stein] .chip.aktiv { background: var(--primaer); }
+html[data-design=stein] .btn, html[data-design=stein] .chip { border-radius: 8px; }
+
+html[data-design=plan] {
+  --bg: #eef2f7; --karte: #ffffff; --text: #14243b; --leise: #5a6b82; --linie: #d3dce8;
+  --primaer: #1f3a5f; --primaer-text: #ffffff; --akzent: #2f7dd1; --link: #1d5fae;
+  --rot: #c92a2a; --gruen: #2b8a3e; --orange: #d9480f; --blau: #1d5fae;
+}
+html[data-design=plan] body {
+  background-color: var(--bg);
+  background-image: linear-gradient(#1f3a5f0d 1px, transparent 1px), linear-gradient(90deg, #1f3a5f0d 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+html[data-design=plan] .unter-tabs { background: var(--bg); }
