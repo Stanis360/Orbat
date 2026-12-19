@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 import * as store from "./store.js";
 import * as sync from "./sync.js";
 import { editor, vorschauSvg } from "./grundriss.js";
@@ -103,10 +104,10 @@ function ansichtListe() {
     .sort((a, b) => (a.status === "laufend" ? 0 : 1) - (b.status === "laufend" ? 0 : 1) || b.updatedAt - a.updatedAt);
 
   inhalt.innerHTML = `
-    ${update.verfuegbar() ? `<a class="update-hinweis" href="#/einstellungen/update">🔄 Neue Version der App verfügbar – hier tippen zum Installieren</a>` : ""}
+    ${update.verfuegbar() ? `<a class="update-hinweis" href="#/einstellungen/update">${ic("refresh-cw")} Neue Version der App verfügbar – hier tippen zum Installieren</a>` : ""}
     <div class="suchzeile mit-knopf">
-      <input id="suche" type="search" placeholder="Suchen …" value="${esc(sessionStorage.getItem("suche") || "")}">
-      <button class="btn" id="diktieren" title="Diktieren: Stunden, Material, Maße sprechen">🎤 Diktieren</button>
+      <input id="suche" type="search" placeholder="Suchen" value="${esc(sessionStorage.getItem("suche") || "")}">
+      <button class="btn" id="diktieren" title="Diktieren: Stunden, Material, Maße sprechen">${ic("mic")} Diktieren</button>
     </div>
     ${suche ? `<p class="leise klein such-hinweis">Suche in allen Baustellen – auch fertigen und im Steckbrief (Fliese, Charge, Fugenfarbe …)</p>` : `<div class="filter">
       ${[["offen", "Offen"], ["fertig", "Fertig"], ["alle", "Alle"]].map(([k, l]) => `<button class="chip ${k === filter ? "aktiv" : ""}" data-filter="${k}">${l} <small>${anzahl[k]}</small></button>`).join("")}
@@ -117,18 +118,18 @@ function ansichtListe() {
         return `<a class="karte baustelle" href="#/b/${b.id}">
           <div class="zeile"><b>${esc(b.name)}</b><span class="status ${b.status || "geplant"}">${STATUS[b.status] || "Geplant"}</span></div>
           ${b.kunde || b.adresse ? `<div class="leise">${esc([b.kunde, b.adresse].filter(Boolean).join(" · "))}</div>` : ""}
-          ${treffer.has(b.id) ? `<div class="such-treffer">🔎 ${esc(treffer.get(b.id))}</div>` : ""}
+          ${treffer.has(b.id) ? `<div class="such-treffer">${ic("search")} ${esc(treffer.get(b.id))}</div>` : ""}
           ${(() => {
-            const z = [s.std && `<span>⏱ ${fmt(s.std)} h</span>`, s.stdVk + s.matVk && `<span>💶 ${euro(s.stdVk + s.matVk)}</span>`,
-              s.zuBestellen && `<span class="warn">🛒 ${s.zuBestellen} zu bestellen</span>`,
-              store.von("vorschlag", b.id).length && `<span class="neu-mail">📥 ${store.von("vorschlag", b.id).length} zu prüfen</span>`].filter(Boolean);
+            const z = [s.std && `<span>${ic("timer")} ${fmt(s.std)} h</span>`, s.stdVk + s.matVk && `<span>${ic("euro")} ${euro(s.stdVk + s.matVk)}</span>`,
+              s.zuBestellen && `<span class="warn">${ic("shopping-cart")} ${s.zuBestellen} zu bestellen</span>`,
+              store.von("vorschlag", b.id).length && `<span class="neu-mail">${ic("inbox")} ${store.von("vorschlag", b.id).length} zu prüfen</span>`].filter(Boolean);
             return z.length ? `<div class="kennzahlen">${z.join("")}</div>` : "";
           })()}
         </a>`;
       }).join("") || `<div class="leer">${suche ? "Nichts gefunden." : "Noch keine Baustellen.<br>Tippe auf <b>＋</b>, um die erste anzulegen."}</div>`}
     </div>
-    ${suche ? "" : `<button class="btn breit leise-btn" id="altangebote" title="Deine alten Angebote (PDF, z.B. aus dem Drive) einlesen – die Positionen kommen in die Baustelle">📄 Alte Angebote einlesen</button>
-    <button class="btn breit leise-btn" id="konzession" title="Foto oder PDF der Baukonzession – legt je Bauherr eine Baustelle mit Name, Adresse und Steuernummer an">📷 Baukonzession einlesen</button>`}
+    ${suche ? "" : `<button class="btn breit leise-btn" id="altangebote" title="Deine alten Angebote (PDF, z.B. aus dem Drive) einlesen – die Positionen kommen in die Baustelle">${ic("file-text")} Alte Angebote einlesen</button>
+    <button class="btn breit leise-btn" id="konzession" title="Foto oder PDF der Baukonzession – legt je Bauherr eine Baustelle mit Name, Adresse und Steuernummer an">${ic("camera")} Baukonzession einlesen</button>`}
     <button class="fab" id="neu" aria-label="Neue Baustelle">＋</button>`;
   $("#suche").addEventListener("input", (e) => {
     sessionStorage.setItem("suche", e.target.value);
@@ -189,26 +190,26 @@ function tabInfo(b, ziel) {
   const s = summen(b.id);
   const vorschlaege = store.von("vorschlag", b.id).sort((x, y) => x.updatedAt - y.updatedAt);
   const dateien = store.von("datei", b.id).sort((x, y) => (y.datum || "").localeCompare(x.datum || "") || x.updatedAt - y.updatedAt);
-  const ART = { plan: "📐 Plan", angebot: "📄 Angebot" };
+  const ART = { plan: ic("ruler") + " Plan", angebot: ic("file-text") + " Angebot" };
   const zeile = (l, v) => (v ? `<div class="zeile"><span class="leise">${l}</span><span>${v}</span></div>` : "");
   const angebot = b.angebotNr && `Nr. ${esc(b.angebotNr)}${b.angebotDatum ? " vom " + datum(b.angebotDatum) : ""} · ${b.angebotAntwort === "angenommen" || b.rechnungNr ? "angenommen" : b.angebotAntwort === "abgelehnt" ? "abgelehnt" : b.angebotGesendet ? "gesendet, keine Antwort" : "noch nicht gesendet"}`;
-  const rechnung = b.rechnungNr ? `Nr. ${esc(b.rechnungNr)} · ${euro(b.rechnungNetto && b.rechnungBetrag != null ? b.rechnungBetrag : dokument.betraege(b).rest)} netto · ${b.bezahlt ? "bezahlt am " + datum(b.bezahlt) : `<b class="warn">offen</b> <button class="btn klein-btn" id="bezahlt">✓ Bezahlt</button>`}`
+  const rechnung = b.rechnungNr ? `Nr. ${esc(b.rechnungNr)} · ${euro(b.rechnungNetto && b.rechnungBetrag != null ? b.rechnungBetrag : dokument.betraege(b).rest)} netto · ${b.bezahlt ? "bezahlt am " + datum(b.bezahlt) : `<b class="warn">offen</b> <button class="btn klein-btn" id="bezahlt">${ic("check")} Bezahlt</button>`}`
     : b.keineRechnung && b.angebotAntwort === "angenommen" && "schon abgerechnet (vor der App)";
-  const icon = (d) => (d.mime === "application/pdf" ? "📄" : /^image\//.test(d.mime || "") ? "🖼" : /^text\//.test(d.mime || "") ? "📝" : "📎");
+  const icon = (d) => (d.mime === "application/pdf" ? ic("file-text") : /^image\//.test(d.mime || "") ? ic("image") : /^text\//.test(d.mime || "") ? ic("file-pen-line") : ic("paperclip"));
   ziel.innerHTML = `
     ${vorschlaege.length ? `<div class="karte zu-pruefen">
-      <b>📥 Aus E-Mail – zu prüfen</b>
+      <b>Aus E-Mail – zu prüfen</b>
       <p class="leise klein">Die KI hat diese Anhänge schon ausgewertet. Antippen, prüfen, ändern und übernehmen.</p>
       ${vorschlaege.map((v) => `<div class="zeile vorschlag">
-        <span>${v.art === "angebot" ? "📄 " + (ki.DOKART[v.daten?.dokumentart] || ki.DOKART.angebot).name : ART[v.art] || v.art}: ${esc(v.dateiName || "")}<small class="leise"> · ${v.art === "plan" ? (v.daten?.raeume?.length || 0) + " Räume" : (v.daten?.positionen?.length || 0) + " Positionen"}</small></span>
-        <span class="knoepfe"><button class="btn primaer klein-btn" data-pruefen="${v.id}">Prüfen</button><button class="btn klein-btn" data-verwerfen="${v.id}" aria-label="Verwerfen">✕</button></span>
+        <span>${v.art === "angebot" ? ic("file-text") + " " + (ki.DOKART[v.daten?.dokumentart] || ki.DOKART.angebot).name : ART[v.art] || v.art}: ${esc(v.dateiName || "")}<small class="leise"> · ${v.art === "plan" ? (v.daten?.raeume?.length || 0) + " Räume" : (v.daten?.positionen?.length || 0) + " Positionen"}</small></span>
+        <span class="knoepfe"><button class="btn primaer klein-btn" data-pruefen="${v.id}">Prüfen</button><button class="btn klein-btn" data-verwerfen="${v.id}" aria-label="Verwerfen">${ic("x")}</button></span>
       </div>`).join("")}
     </div>` : ""}
     <div class="aktionen">
-      <a class="btn primaer breit" href="#/dok/${b.id}/angebot">📄 Angebot · Rechnung · Aufstellung</a>
-      <button class="btn" id="diktieren-b">🎤 Diktieren</button>
-      <button class="btn" id="bearbeiten">✎ Bearbeiten</button>
-      <a class="btn breit" href="#/werkvertrag/${b.id}">📝 Werkvertrag${b.wvErstellt ? ` <small class="leise">(abgelegt ${datum(b.wvErstellt)})</small>` : ""}</a>
+      <a class="btn primaer breit" href="#/dok/${b.id}/angebot">${ic("file-text")} Angebot · Rechnung · Aufstellung</a>
+      <button class="btn" id="diktieren-b">${ic("mic")} Diktieren</button>
+      <button class="btn" id="bearbeiten">${ic("pencil")} Bearbeiten</button>
+      <a class="btn breit" href="#/werkvertrag/${b.id}">${ic("file-pen-line")} Werkvertrag${b.wvErstellt ? ` <small class="leise">(abgelegt ${datum(b.wvErstellt)})</small>` : ""}</a>
     </div>
     <div class="karte zahlen">
       <a href="#/bericht/${b.id}"><small>Gesamt netto</small><b>${euro(s.stdVk + s.matVk)}</b></a>
@@ -235,11 +236,11 @@ function tabInfo(b, ziel) {
     ${unterschrift.unterschriftenKarte(b)}
     ${dateien.length ? `<h2>Anhänge (${dateien.length})</h2>
     <div class="karte liste-kompakt">${dateien.map((d) => `<div class="zeile datei" data-datei="${d.id}" role="button" tabindex="0">
-      <span class="datei-name">${icon(d)} ${esc(d.name)}<small class="leise">${esc([{ plan: "Plan", angebot: "Beleg vom Lieferanten", altangebot: "Altes Angebot (eingelesen)", konzession: "Baukonzession", dokument: "Dokument" }[d.art], d.quelle && (d.quelle === "eingelesen" ? "eingelesen" : `aus ${d.quelle}`), d.datum && datum(d.datum), d.groesse && Math.round(d.groesse / 1024) + " KB"].filter(Boolean).join(" · "))}${sync.dateienOffline() && sync.dateienDa.has(d.id) ? ` · <span class="auf-geraet" title="Geht auch ohne Verbindung auf">📱 auf dem Gerät</span>` : ""}</small></span>
-      <button class="mini" data-datei-weg="${d.id}" aria-label="Löschen">🗑</button>
+      <span class="datei-name">${icon(d)} ${esc(d.name)}<small class="leise">${esc([{ plan: "Plan", angebot: "Beleg vom Lieferanten", altangebot: "Altes Angebot (eingelesen)", konzession: "Baukonzession", dokument: "Dokument" }[d.art], d.quelle && (d.quelle === "eingelesen" ? "eingelesen" : `aus ${d.quelle}`), d.datum && datum(d.datum), d.groesse && Math.round(d.groesse / 1024) + " KB"].filter(Boolean).join(" · "))}${sync.dateienOffline() && sync.dateienDa.has(d.id) ? ` · <span class="auf-geraet" title="Geht auch ohne Verbindung auf">${ic("smartphone")} auf dem Gerät</span>` : ""}</small></span>
+      <button class="mini" data-datei-weg="${d.id}" aria-label="Löschen">${ic("trash-2")}</button>
     </div>`).join("")}</div>` : ""}
-    <div class="knopfreihe"><a class="btn" href="#/bericht/${b.id}">🖨 Bericht / Leistungsnachweis</a>
-      <button class="btn" id="unterschreiben" title="Regiebericht oder Abnahme am Handy vom Kunden unterschreiben lassen">✍ Unterschreiben lassen</button></div>`;
+    <div class="knopfreihe"><a class="btn" href="#/bericht/${b.id}">${ic("printer")} Bericht / Leistungsnachweis</a>
+      <button class="btn" id="unterschreiben" title="Regiebericht oder Abnahme am Handy vom Kunden unterschreiben lassen">${ic("signature")} Unterschreiben lassen</button></div>`;
   $("#bearbeiten").onclick = () => baustelleBearbeiten(b);
   $("#unterschreiben").onclick = () => unterschrift.unterschreiben(b, zeigen);
   steckbriefVerknuepfen(ziel, b, zeigen);
@@ -269,7 +270,7 @@ function tabMasse(b, ziel) {
   const gruppen = new Map();
   for (const m of masse) { const k = m.bereich || "Allgemein"; if (!gruppen.has(k)) gruppen.set(k, []); gruppen.get(k).push(m); }
   ziel.innerHTML = `
-    <div class="knopfreihe oben"><button class="btn" id="ki-plan">📐 Plan auslesen (KI)</button>${masse.length ? `<button class="btn primaer" id="ins-angebot" title="Mengen aus den Maßen als Positionen ins Angebot / in die Aufstellung">📄 Ins Angebot</button>` : ""}</div>
+    <div class="knopfreihe oben"><button class="btn" id="ki-plan">${ic("ruler")} Plan auslesen (KI)</button>${masse.length ? `<button class="btn primaer" id="ins-angebot" title="Mengen aus den Maßen als Positionen ins Angebot / in die Aufstellung">${ic("file-text")} Ins Angebot</button>` : ""}</div>
     ${aufmass.uebersicht(b.id) ? `<div class="karte summe klein"><b>Summe:</b> ${esc(aufmass.uebersicht(b.id))}</div>` : ""}
     <p class="leise klein">Maße in Metern. Fläche (L×B) und Volumen (L×B×H) werden automatisch berechnet. Aus einem Plan (Foto oder PDF) kann der KI-Assistent Boden, Wände und Umfang je Raum auslesen.</p>
     ${[...gruppen].map(([g, liste]) => `
@@ -328,7 +329,7 @@ function tabStunden(b, ziel) {
     </div>
     <div class="liste">${liste.map((s) => `
       <button class="karte eintrag" data-id="${s.id}">
-        <div class="zeile"><b>${datum(s.datum)}${unterschrift.regieUnterschrieben(b.id, s.datum) ? ` <small class="unterschrieben" title="Im unterschriebenen Regiebericht">✍ unterschrieben</small>` : ""}</b><span class="wert">${fmt(zahl(s.stunden))} h</span></div>
+        <div class="zeile"><b>${datum(s.datum)}${unterschrift.regieUnterschrieben(b.id, s.datum) ? ` <small class="unterschrieben" title="Im unterschriebenen Regiebericht">${ic("signature")} unterschrieben</small>` : ""}</b><span class="wert">${fmt(zahl(s.stunden))} h</span></div>
         <div class="zeile leise"><span>${esc([s.person, s.satz, s.von && s.bis ? `${s.von}–${s.bis}` : "", s.taetigkeit].filter(Boolean).join(" · "))}</span><span>${preise.stdVk(s) != null ? euro(preise.stdVk(s)) : ""}</span></div>
       </button>`).join("") || `<div class="leer">Noch keine Stunden eingetragen.</div>`}
     </div>
@@ -401,8 +402,8 @@ function tabFotos(b, ziel) {
   for (const f of liste) { if (!tage.has(f.datum)) tage.set(f.datum, []); tage.get(f.datum).push(f); }
   ziel.innerHTML = `
     <div class="knopfreihe oben">
-      <label class="btn primaer">📷 Kamera<input type="file" accept="image/*" capture="environment" data-hinzu hidden></label>
-      <label class="btn">🖼 Galerie<input type="file" accept="image/*" multiple data-hinzu hidden></label>
+      <label class="btn primaer">${ic("camera")} Kamera<input type="file" accept="image/*" capture="environment" data-hinzu hidden></label>
+      <label class="btn">${ic("image")} Galerie<input type="file" accept="image/*" multiple data-hinzu hidden></label>
     </div>
     <p class="leise klein" id="foto-status" hidden></p>
     ${[...tage].map(([d, fs]) => `
@@ -440,7 +441,7 @@ function tabPlaene(b, ziel) {
     <div class="plaene">${plaene.map((p) => `
       <div class="karte plan">
         <a href="#/plan/${p.id}" class="plan-bild" data-vorschau="${p.id}"></a>
-        <div class="zeile"><a href="#/plan/${p.id}"><b>${esc(p.name || "Grundriss")}</b></a><button class="mini" data-umbenennen="${p.id}" aria-label="Umbenennen">✎</button></div>
+        <div class="zeile"><a href="#/plan/${p.id}"><b>${esc(p.name || "Grundriss")}</b></a><button class="mini" data-umbenennen="${p.id}" aria-label="Umbenennen">${ic("pencil")}</button></div>
       </div>`).join("")}
     </div>
     ${plaene.length ? "" : `<div class="leer">Noch kein Grundriss.<br>Zeichne eine grobe Skizze mit Wänden, Fenstern und Türen – die Längen werden automatisch angezeigt.</div>`}
@@ -490,8 +491,8 @@ function ansichtBericht(id) {
   const netto = s.stdVk + s.matVk;
   const betrag = (v) => (v == null ? "" : euro(v));
   inhalt.innerHTML = `
-    <div class="knopfreihe nicht-drucken"><button class="btn primaer" onclick="print()">🖨 Drucken / als PDF speichern</button>
-      <button class="btn" id="bericht-unterschreiben">✍ Unterschreiben lassen</button>
+    <div class="knopfreihe nicht-drucken"><button class="btn primaer" onclick="print()">${ic("printer")} Drucken / als PDF speichern</button>
+      <button class="btn" id="bericht-unterschreiben">${ic("signature")} Unterschreiben lassen</button>
       <label class="btn"><input type="checkbox" id="mit-preisen" ${mitPreisen ? "checked" : ""}> Preise</label>
       ${fotoListe.length ? `<label class="btn"><input type="checkbox" id="mit-fotos" ${mitFotos ? "checked" : ""}> Fotos (${fotoListe.length})</label>` : ""}</div>
     <article class="bericht">

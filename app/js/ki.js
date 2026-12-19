@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 // KI-Assistent: Plan auslesen (Maße) und Lieferschein/Angebot/Rechnung einlesen (Material).
 // Die eigentliche Auswertung macht der Server zu Hause (Claude); hier: Datei
 // auswählen, hochschicken und das Ergebnis zum Prüfen und Übernehmen anzeigen.
@@ -158,7 +159,7 @@ function arbeitBlock(b, vorschlaege, { tipp, leer, ohneListe, zusatz = "" }) {
   return {
     html: !liste.length ? (ohneListe ? `<p class="leise klein ki-arbeit">${ohneListe}</p>` : "") : `
       <div class="ki-arbeit">
-        <h4>🛠 Arbeit dazu <small class="leise">aus deiner Preisliste</small></h4>
+        <h4>Arbeit dazu <small class="leise">aus deiner Preisliste</small></h4>
         <p class="leise klein" data-arbeit-tipp ${hat ? "" : "hidden"}>${tipp}</p>
         ${zusatz}
         <p class="leise klein" data-arbeit-leer ${hat ? "hidden" : ""}>${leer}</p>
@@ -323,7 +324,7 @@ function planVorschau(b, erg, { fertig } = {}) {
               <label>Wand <select name="wandArt">${WANDART.map(([k, l]) => `<option value="${k}" ${k === wandArt ? "selected" : ""}>${l}</option>`).join("")}</select></label>
               <label data-nur-fliesen>bis <input name="wandHoehe" inputmode="decimal" title="Wandfliesen bis (m), leer = wie oben"> m</label>
               <label data-nur-fliesen>Duschwände <input name="dusche" inputmode="decimal" value="${feldZahl(r.dusche_m)}" placeholder="–" title="Länge der Wände an der Dusche (m)"> m</label>
-              ${liste.length ? `<label><input type="checkbox" name="abd" ${r.nassraum ?? NASS.test(r.name || "") ? "checked" : ""}><span>💧 Abdichtung</span></label>` : ""}
+              ${liste.length ? `<label><input type="checkbox" name="abd" ${r.nassraum ?? NASS.test(r.name || "") ? "checked" : ""}><span>${ic("droplets")} Abdichtung</span></label>` : ""}
             </span>
           </div>`;
         }).join("")}
@@ -391,7 +392,7 @@ function planVorschau(b, erg, { fertig } = {}) {
     const abdichtung = (x) => (x.flaeche || 0) + fuge(x) * hz + duschAbd(x);
     setzen("abdichtung", "Abdichtung", posten(raeume.filter((x) => x.abd), abdichtung,
       (x) => `${fmt(x.flaeche || 0)} + ${fmt(r2m(fuge(x)))} × ${fmt(hz)}${duschAbd(x) ? ` + Dusche ${fmt(x.dusche)} × ${fmt(r2m(dh - hz))}` : ""} = ${fmt(r2m(abdichtung(x)))} m²`),
-      "kein Raum mit „💧 Abdichtung“");
+      "kein Raum mit „" + ic("droplets") + " Abdichtung“");
   };
   const info = () => {
     const r = zeilen().map(lesen).filter((x) => x.an);
@@ -654,12 +655,12 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
     <form method="dialog" class="dlg ki-vorschau">
       <h3>${esc(dok.name)} von ${esc(lieferant)}</h3>
       <p class="leise klein">${esc([erg.angebotsnummer && "Nr. " + erg.angebotsnummer, erg.datum, summeDok != null && "Summe netto laut Dokument " + euro(summeDok)].filter(Boolean).join(" · "))}
-        ${beleg ? `<button type="button" class="btn klein-btn" data-original>📄 Dokument ansehen</button>` : ""}</p>
+        ${beleg ? `<button type="button" class="btn klein-btn" data-original>${ic("file-text")} Dokument ansehen</button>` : ""}</p>
       <p class="warnbox klein">Bitte prüfen: Die Positionen liest die KI aus dem Dokument. <span data-preistext></span>${erg.dokumentart ? ` Erkannt als <b>${esc(dok.name)}${esc(erkannt)}</b> – darum ist der Status „${esc(statusName(dok.status))}“ vorgewählt.` : ""}</p>
       ${erg.hinweise ? `<p class="hinweisbox klein">${esc(erg.hinweise)}</p>` : ""}
       ${eigeneFirma ? `<div class="warnbox klein" data-eigen><b>Das ist dein eigenes Angebot</b> („${esc(lieferant)}“), kein Angebot vom Lieferanten.
         Darum ist unten nichts angehakt – sonst stünden deine Kundenpreise als Einkauf drin.
-        ${beleg?.original ? `<button type="button" class="btn klein-btn" data-als-eigen>📄 Als eigenes altes Angebot einlesen</button>` : "Lies es über „📄 Alte Angebote einlesen“ (Startseite) ein."}</div>` : ""}
+        ${beleg?.original ? `<button type="button" class="btn klein-btn" data-als-eigen>${ic("file-text")} Als eigenes altes Angebot einlesen</button>` : "Lies es über „" + ic("file-text") + " Alte Angebote einlesen“ (Startseite) ein."}</div>` : ""}
       ${istNetto ? `<p class="warnbox klein" data-ist-netto>Die Preise hier liegen <b>unter</b> den Kundenpreisen, die schon auf der Baustelle stehen
         (${tiefer.length} von ${vgl.length} gleichen Positionen) – das ist also <b>dein Einkauf</b>. Darum ist „${esc(PREISART.netto.name)}“ gewählt; deine Kundenpreise bleiben.</p>` : ""}
       ${frueher ? `<label class="warnbox klein feld check" data-frueher><input type="checkbox" name="frueherNetto" ${frueher.an ? "checked" : ""}>
@@ -781,7 +782,7 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
       const bisher = String(alt[f] || "").split(",").map((t) => t.trim()).filter(Boolean);
       if (!wert || bisher.some((t) => t.toLowerCase() === wert.toLowerCase())) continue;
       neu[f] = [...bisher, wert].join(", ");
-      txt.push(bisher.length ? `⚠ andere ${name} als bisher (${bisher.join(", ")})` : `${name} ${wert} wird gemerkt`);
+      txt.push(bisher.length ? `${ic("triangle-alert")} andere ${name} als bisher (${bisher.join(", ")})` : `${name} ${wert} wird gemerkt`);
     }
     return { neu, txt };
   };

@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 // Angebot / Rechnung zum Drucken (bzw. als PDF speichern)
 // Firmendaten liegen in einem eigenen Datensatz (id "firma"), damit sie auf alle Geräte synchronisiert werden.
 import * as store from "./store.js";
@@ -160,7 +161,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   const kundeFehlt = !b.kunde;
 
   const akontoKarte = !istAufstellung ? "" : `<details class="karte akonto-karte" id="akonto-karte" ${teilAn || store.getMeta("akontoOffen", false) ? "open" : ""}>
-        <summary><b>🧾 Akonto / Teil-Aufstellung</b>
+        <summary><b>Akonto / Teil-Aufstellung</b>
           <small class="leise">${esc(teilAn ? `Akonto Nr. ${aNr}: ${pauschal ? "pauschal" : `${pos.length} von ${alleVoll.length} Positionen`} · ${z2(netto)} €` : (b.akontos || []).length ? `${b.akontos.length} Akonto${b.akontos.length > 1 ? "s" : ""} – ${akontos.length ? "werden unten abgezogen" : "nicht abgezogen"}` : "nur einen Teil abrechnen")}</small></summary>
         <label class="feld check"><input type="checkbox" id="teil-an" ${teilAn ? "checked" : ""}><span>Nur einen Teil abrechnen (<b>Akonto Nr. ${aNr}</b>)</span></label>
         ${teilAn ? `<div class="filter teil-art"><label class="chip ${pauschal ? "" : "aktiv"}"><input type="radio" name="teil-art" value="positionen" ${pauschal ? "" : "checked"} hidden>Nach Positionen</label>
@@ -182,7 +183,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
           <div class="knopfreihe"><button type="button" class="btn klein-btn" id="teil-alle">Alles Offene</button><button type="button" class="btn klein-btn" id="teil-keine">Keine</button>
           ${(b.akontos || []).some((a) => a.nr === aNr) ? `<button type="button" class="btn klein-btn" id="teil-naechstes">＋ Nächstes Akonto (Nr. ${(b.akontos || []).length + 1})</button>` : ""}</div>` : ""}
         ${(b.akontos || []).length ? `<div class="akonto-liste"><b class="klein">Bisher abgerechnet</b>
-          ${b.akontos.map((a) => `<div class="zeile klein"><span>Akonto ${a.nr}${a.pauschal ? " (pauschal)" : ""} · ${esc(new Date(a.datum + "T12:00").toLocaleDateString("de-DE"))}</span><span>${z2(zahl(a.betrag) || 0)} € <button type="button" class="mini" data-akonto-weg="${a.nr}" title="Akonto löschen">✕</button></span></div>`).join("")}
+          ${b.akontos.map((a) => `<div class="zeile klein"><span>Akonto ${a.nr}${a.pauschal ? " (pauschal)" : ""} · ${esc(new Date(a.datum + "T12:00").toLocaleDateString("de-DE"))}</span><span>${z2(zahl(a.betrag) || 0)} € <button type="button" class="mini" data-akonto-weg="${a.nr}" title="Akonto löschen">${ic("x")}</button></span></div>`).join("")}
           ${teilAn ? "" : `<label class="feld check"><input type="checkbox" id="akonto-abziehen" ${b.akontoAbziehen === false ? "" : "checked"}><span>In dieser (Schluss-)Aufstellung abziehen</span></label>`}</div>` : ""}
       </details>`;
   const zeile = (p) => `<tr><td>${esc(p.text)}</td><td>${esc(p.me)}</td><td class="r">${z2(p.menge)}</td><td class="r">${z2(p.preis)}</td><td></td><td class="r">${z2(p.menge * p.preis)}</td>${ustTd}</tr>`;
@@ -190,12 +191,12 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
     <div class="nicht-drucken dok-steuerung">
       <div class="filter">${Object.entries(ARTEN).map(([k, l]) => `<a class="chip ${k === art ? "aktiv" : ""}" href="#/dok/${id}/${k}">${l}</a>`).join("")}</div>
       <div class="dok-aktionen">
-        <button class="btn primaer" id="drucken">🖨 Drucken</button>
-        <button class="btn" id="pdf-ablegen" title="Nur als PDF in der Baustelle ablegen, ohne zu drucken">📁 PDF ablegen</button>
-        <button class="btn" id="mail-senden" title="Als PDF per E-Mail an den Kunden senden">📧 Senden</button>
+        <button class="btn primaer" id="drucken">${ic("printer")} Drucken</button>
+        <button class="btn" id="pdf-ablegen" title="Nur als PDF in der Baustelle ablegen, ohne zu drucken">${ic("folder")} PDF ablegen</button>
+        <button class="btn" id="mail-senden" title="Als PDF per E-Mail an den Kunden senden">${ic("mail")} Senden</button>
       </div>
-      ${istAngebot && !store.von("material", id).length ? `<button class="btn breit dok-masse" id="alt-rein" title="Ein altes Angebot (PDF) zu dieser Baustelle einlesen – die Positionen kommen hier herein">📄 Altes Angebot (PDF) einlesen</button>` : ""}
-      ${store.von("mass", id).length ? `<button class="btn breit dok-masse" id="masse-rein" title="Mengen aus den Maßen der Baustelle als Positionen übernehmen">📐 Mengen aus den Maßen übernehmen</button>` : ""}
+      ${istAngebot && !store.von("material", id).length ? `<button class="btn breit dok-masse" id="alt-rein" title="Ein altes Angebot (PDF) zu dieser Baustelle einlesen – die Positionen kommen hier herein">${ic("file-text")} Altes Angebot (PDF) einlesen</button>` : ""}
+      ${store.von("mass", id).length ? `<button class="btn breit dok-masse" id="masse-rein" title="Mengen aus den Maßen der Baustelle als Positionen übernehmen">${ic("ruler")} Mengen aus den Maßen übernehmen</button>` : ""}
       <p class="leise klein" id="pdf-meldung">${pdfMeldung && pdfMeldung.id === id && pdfMeldung.art === art && Date.now() - pdfMeldung.zeit < 3 * 60000 ? esc(pdfMeldung.text) : "Beim Drucken wird automatisch ein PDF in der Baustelle abgelegt."}</p>
       ${firmaFehlt ? `<p class="warnbox">Deine Firmendaten fehlen noch (Name, Adresse, Steuernummer, Bank). <a class="link" href="#/einstellungen/firma">Jetzt eintragen</a></p>` : ""}
       ${kundeFehlt ? `<p class="warnbox">Beim Empfänger fehlt der Name des Kunden. <a class="link" href="#" id="kunde-fehlt">Jetzt eintragen</a></p>` : ""}
@@ -217,7 +218,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
           <label class="feld check"><input type="checkbox" name="aufteilen" ${aufteilen ? "checked" : ""}><span>In Material und Arbeit aufteilen (mit Zwischensummen)</span></label>
         </div>
         </form>
-        <div class="knopfreihe"><button class="btn klein-btn" type="button" id="kunde">✎ Kundendaten &amp; Baustelle</button></div>
+        <div class="knopfreihe"><button class="btn klein-btn" type="button" id="kunde">${ic("pencil")} Kundendaten &amp; Baustelle</button></div>
       </details>
       ${akontoKarte}
       ${art !== "angebot" ? `<div class="karte superbill">
@@ -402,7 +403,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
       sync.bald();
       return j;
     } catch (e) {
-      melden("⚠ PDF nicht abgelegt: " + (e.message === "Failed to fetch" || e.name === "AbortError" ? "der Server zu Hause ist gerade nicht erreichbar." : e.message));
+      melden("PDF nicht abgelegt: " + (e.message === "Failed to fetch" || e.name === "AbortError" ? "der Server zu Hause ist gerade nicht erreichbar." : e.message));
       return null;
     }
   };

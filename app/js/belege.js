@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 // Belege vom Lieferanten (Angebote, Lieferscheine, Rechnungen) bei der Baustelle:
 // auflisten und öffnen – am PC rechts neben der Seite (zum Vergleichen mit dem
 // eigenen Angebot), am Handy wie gewohnt im neuen Tab bzw. als Download.
@@ -45,14 +46,14 @@ export function belegTitel(d) {
   return { titel, unter: [preis, a.belegDatum ? "vom " + a.belegDatum : d.datum && datum(d.datum), a.lieferant && d.quelle === "E-Mail" && d.name].filter(Boolean).join(" · ") };
 }
 
-const icon = (d) => (/^image\//.test(d.mime || "") ? "🖼" : "📄");
+const icon = (d) => (/^image\//.test(d.mime || "") ? ic("image") : ic("file-text"));
 
 // Karte mit allen Belegen der Baustelle (wird nicht mitgedruckt)
 export function belegeKarte(b, hinweis = "") {
   const liste = belege(b);
   if (!liste.length) return "";
   return `<div class="karte belege nicht-drucken">
-    <b>📎 Belege vom Lieferanten</b>${hinweis ? ` <small class="leise">${esc(hinweis)}</small>` : ""}
+    <b>Belege vom Lieferanten</b>${hinweis ? ` <small class="leise">${esc(hinweis)}</small>` : ""}
     <div class="beleg-liste">${liste.map((d) => {
       const t = belegTitel(d);
       return `<button type="button" class="beleg ${panel?.dataset.id === d.id ? "aktiv" : ""}" data-beleg="${d.id}">${icon(d)} <span>${esc(t.titel)}${t.unter ? `<small>${esc(t.unter)}</small>` : ""}</span></button>`;
@@ -159,7 +160,7 @@ async function panelZeigen(d) {
     panel.className = "beleg-panel nicht-drucken";
     panel.innerHTML = `<div class="beleg-kopf"><b></b>
         <button type="button" class="btn klein-btn" data-neu-tab title="In einem eigenen Tab öffnen">↗ Eigener Tab</button>
-        <button type="button" class="mini" data-zu aria-label="Schließen" title="Schließen">✕</button></div>
+        <button type="button" class="mini" data-zu aria-label="Schließen" title="Schließen">${ic("x")}</button></div>
       <div class="beleg-umschalter"></div>
       <div class="beleg-inhalt"></div>`;
     document.body.append(panel);

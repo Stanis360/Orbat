@@ -5,10 +5,10 @@
 // Die App-Dateien kommen immer alle aus derselben Version (vom Gerät). Eine neue Version wird
 // komplett im Hintergrund geladen und erst dann eingesetzt – so werden nie alte und neue
 // Dateien gemischt (das ließ die App bis v42 nach einem Update bei langsamer Verbindung leer stehen).
-const VERSION = "baustellen-v49";
+const VERSION = "baustellen-v50";
 const DATEIEN = [
   "./", "index.html", "style.css", "manifest.webmanifest",
-  "js/app.js", "js/store.js", "js/sync.js", "js/grundriss.js", "js/fotos.js", "js/preise.js", "js/ui.js", "js/dokument.js", "js/ki.js", "js/belege.js", "js/kontrolle.js", "js/steckbrief.js", "js/unterschrift.js", "js/senden.js", "js/diktat.js", "js/aufmass.js", "js/altangebot.js", "js/konzession.js", "js/werkvertrag.js", "js/anzeige.js", "js/update.js", "js/offen.js", "js/einstellungen.js",
+  "js/app.js", "js/icons.js", "js/store.js", "js/sync.js", "js/grundriss.js", "js/fotos.js", "js/preise.js", "js/ui.js", "js/dokument.js", "js/ki.js", "js/belege.js", "js/kontrolle.js", "js/steckbrief.js", "js/unterschrift.js", "js/senden.js", "js/diktat.js", "js/aufmass.js", "js/altangebot.js", "js/konzession.js", "js/werkvertrag.js", "js/anzeige.js", "js/update.js", "js/offen.js", "js/einstellungen.js",
   "icons/icon.svg", "icons/icon-192.png", "icons/icon-180.png", "vorlagen/preisliste.txt",
   "vendor/pdfjs/pdf.min.mjs", "vendor/pdfjs/pdf.worker.min.mjs",
 ];

@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 // Diktieren: gesprochene Notizen → neue Baustelle/Kundendaten, Steckbrief, Stunden, Material & Arbeiten, Maße, Notiz
 // (über den KI-Assistenten auf dem Server). Nichts wird gespeichert, bevor die Vorschau bestätigt ist.
 import * as store from "./store.js";
@@ -20,7 +21,7 @@ export function diktieren(vorgabeId = "", { sofort = false } = {}) {
   const b = vorgabeId ? store.get(vorgabeId) : null;
   dialog.innerHTML = `
     <form method="dialog" class="dlg diktat">
-      <h3>🎤 Diktieren${b ? ` – ${esc(b.name)}` : ""}</h3>
+      <h3>Diktieren${b ? ` – ${esc(b.name)}` : ""}</h3>
       <p class="leise klein">Einfach erzählen – alles in einem Rutsch oder Stück für Stück. Vor dem Speichern siehst du alles zum Prüfen.</p>
       <details class="d-beispiele klein"><summary>Was kann ich sagen?</summary><ul>
         <li><b>Neue Baustelle:</b> „Neue Baustelle Bad Huber, Kundin Maria Huber, Weidachstraße 7 in Gais, Telefon 0474 123456, wir fangen am Montag an.“</li>
@@ -29,7 +30,7 @@ export function diktieren(vorgabeId = "", { sofort = false } = {}) {
         <li><b>Steckbrief:</b> „Fuge Mapei 113 zementgrau, Silikon grau, 2 Pakete Fliesen bleiben im Keller. Fliesen Charge L2611.“</li>
         <li><b>Kundendaten &amp; Status:</b> „Neue Nummer von Huber 347 1234567. Baustelle ist fertig.“</li>
       </ul></details>
-      ${Erkennung ? `<button type="button" class="btn mikro" data-mikro>🎤 Aufnahme starten</button>` : ""}
+      ${Erkennung ? `<button type="button" class="btn mikro" data-mikro>${ic("mic")} Aufnahme starten</button>` : ""}
       <textarea name="text" rows="7" placeholder="${Erkennung ? "Hier erscheint der Text – oder selbst tippen / das Mikrofon der Tastatur benutzen" : "Tippen oder das Mikrofon der Handy-Tastatur benutzen"}">${esc(lesen(ENTWURF))}</textarea>
       <p class="dlg-info" data-info></p>
       <div class="dlg-knoepfe">
@@ -46,7 +47,7 @@ export function diktieren(vorgabeId = "", { sofort = false } = {}) {
   // Spracherkennung des Browsers (falls vorhanden)
   let rec = null, aktiv = false, basis = "";
   const knopf = $("[data-mikro]", form);
-  const stopp = () => { aktiv = false; try { rec?.stop(); } catch {} if (knopf) { knopf.textContent = "🎤 Aufnahme starten"; knopf.classList.remove("an"); } };
+  const stopp = () => { aktiv = false; try { rec?.stop(); } catch {} if (knopf) { knopf.innerHTML = ic("mic") + " Aufnahme starten"; knopf.classList.remove("an"); } };
   if (knopf) {
     knopf.onclick = () => {
       if (aktiv) return stopp();
@@ -65,7 +66,7 @@ export function diktieren(vorgabeId = "", { sofort = false } = {}) {
       rec.onerror = (e) => {
         if (e.error === "no-speech" || e.error === "aborted") return; // nur Pause – weiter zuhören
         stopp(); // sonst nicht endlos neu starten
-        info.textContent = "⚠ " + ({
+        info.textContent = ({
           "not-allowed": "Mikrofon nicht erlaubt – bitte in den Browser-Einstellungen freigeben oder das Mikrofon der Tastatur benutzen.",
           "service-not-allowed": "Mikrofon nicht erlaubt – bitte in den Browser-Einstellungen freigeben oder das Mikrofon der Tastatur benutzen.",
           "network": "Die Spracherkennung braucht Internet. Du kannst auch tippen oder das Mikrofon der Handy-Tastatur benutzen.",
@@ -87,8 +88,8 @@ export function diktieren(vorgabeId = "", { sofort = false } = {}) {
     const text = form.text.value.trim();
     if (!text) { info.textContent = "Bitte zuerst etwas diktieren oder tippen."; return; }
     const st = await ki.status();
-    if (!st) { info.textContent = "⚠ Der Server zu Hause ist nicht erreichbar. Der Text bleibt gespeichert – später nochmal „Auswerten“."; return; }
-    if (!st.paket || !st.schluessel) { info.textContent = "⚠ Der KI-Assistent ist noch nicht eingerichtet (Mehr → KI-Assistent)."; return; }
+    if (!st) { info.textContent = "Der Server zu Hause ist nicht erreichbar. Der Text bleibt gespeichert – später nochmal „Auswerten“."; return; }
+    if (!st.paket || !st.schluessel) { info.textContent = "Der KI-Assistent ist noch nicht eingerichtet (Mehr → KI-Assistent)."; return; }
     const sende = form.querySelector("button[type=submit]");
     sende.disabled = true; sende.textContent = "Wertet aus …";
     info.textContent = "Das dauert meist 10–30 Sekunden.";
@@ -108,7 +109,7 @@ export function diktieren(vorgabeId = "", { sofort = false } = {}) {
       if (!res.ok) throw new Error(j.fehler || "Fehler " + res.status);
       vorschau(j, vorgabeId, text);
     } catch (err) {
-      info.textContent = "⚠ " + (err.message === "Failed to fetch" || err.name === "AbortError" ? "Der Server zu Hause ist nicht erreichbar. Der Text bleibt gespeichert." : err.message);
+      info.textContent = (err.message === "Failed to fetch" || err.name === "AbortError" ? "Der Server zu Hause ist nicht erreichbar. Der Text bleibt gespeichert." : err.message);
       sende.disabled = false; sende.textContent = "Auswerten";
     }
   };
@@ -140,12 +141,12 @@ function vorschau(erg, vorgabeId, text) {
         <option value="__neu" ${bid === "__neu" ? "selected" : ""}>＋ Neue Baustelle${neuName ? ": " + esc(neuName) : " anlegen"}</option>
         ${baustellen.map((x) => `<option value="${x.id}" ${x.id === bid ? "selected" : ""}>${esc(x.name)}${x.kunde && x.kunde !== x.name ? " – " + esc(x.kunde) : ""}</option>`).join("")}</select></label>
       <div data-bst></div>
-      ${hatSb ? `<h4>🗂 Steckbrief</h4>${SFELDER.filter(([k]) => sb[k]).map(([k, l]) => `
+      ${hatSb ? `<h4>Steckbrief</h4>${SFELDER.filter(([k]) => sb[k]).map(([k, l]) => `
         <div class="d-zeile d-feld" data-sb="${k}">
           <input type="checkbox" name="an" checked><span class="d-label">${l}</span>
           <input name="wert" class="breit" value="${esc(sb[k])}"><small class="leise" data-bisher></small>
         </div>`).join("")}` : ""}
-      ${erg.stunden.length ? `<h4>⏱ Stunden</h4>${erg.stunden.map((s, i) => `
+      ${erg.stunden.length ? `<h4>Stunden</h4>${erg.stunden.map((s, i) => `
         <div class="d-zeile" data-art="stunden" data-i="${i}">
           <input type="checkbox" name="an" checked>
           <input type="date" name="datum" value="${esc(s.datum)}">
@@ -154,7 +155,7 @@ function vorschau(erg, vorgabeId, text) {
           <select name="satz">${satzOpt(s.satz)}</select>
           <input name="taetigkeit" class="breit" value="${esc(s.taetigkeit || "")}" placeholder="Tätigkeit">
         </div>`).join("")}` : ""}
-      ${erg.material.length ? `<h4>📦 Material${anzahlArbeit ? " &amp; Arbeiten" : ""}</h4>${erg.material.map((m, i) => {
+      ${erg.material.length ? `<h4>Material${anzahlArbeit ? " &amp; Arbeiten" : ""}</h4>${erg.material.map((m, i) => {
         const a = m.artikel && artikelNach.has(m.artikel) ? artikelNach.get(m.artikel) : null;
         const art = a ? preise.artikelArt(a) : m.art === "arbeit" ? "arbeit" : "material";
         return `
@@ -169,7 +170,7 @@ function vorschau(erg, vorgabeId, text) {
           ${a ? `<small class="ki-quelle gut">aus deiner Preisliste${zahl(a.vk) != null ? " · " + euro(zahl(a.vk)) + " / " + esc(a.einheit || "") : ""}</small>` : ""}
         </div>`;
       }).join("")}` : ""}
-      ${erg.masse.length ? `<h4>📐 Maße</h4>${erg.masse.map((m, i) => `
+      ${erg.masse.length ? `<h4>Maße</h4>${erg.masse.map((m, i) => `
         <div class="d-zeile" data-art="masse" data-i="${i}">
           <input type="checkbox" name="an" checked>
           <input name="bereich" value="${esc(m.bereich || "")}" placeholder="Raum">
@@ -179,7 +180,7 @@ function vorschau(erg, vorgabeId, text) {
           <span class="einh">H <input name="hoehe" inputmode="decimal" value="${feldZahl(m.hoehe, 3)}" placeholder="m"></span>
           <span class="einh">oder <input name="flaeche" inputmode="decimal" value="${feldZahl(m.flaeche)}" placeholder="m²"> m²</span>
         </div>`).join("")}` : ""}
-      ${erg.notiz ? `<h4>📝 Notiz</h4><label class="feld check"><input type="checkbox" name="notizAn" checked><span>Zur Baustelle dazuschreiben</span></label>
+      ${erg.notiz ? `<h4>Notiz</h4><label class="feld check"><input type="checkbox" name="notizAn" checked><span>Zur Baustelle dazuschreiben</span></label>
         <textarea name="notiz" rows="3">${esc(erg.notiz)}</textarea>` : ""}
       <div class="dlg-knoepfe">
         <button type="button" class="btn" data-zurueck>‹ Text ändern</button><span class="platz"></span>
@@ -199,11 +200,11 @@ function vorschau(erg, vorgabeId, text) {
       : `<input name="wert" class="breit" ${typ ? `type="${typ}"` : ""} value="${esc(wert || "")}">`;
     if (wahl === "__neu") {
       const start = { ...bst, name: neuName, status: bst.status || "laufend", beginn: bst.beginn || heute() };
-      bstEl.innerHTML = `<h4>🏗 Neue Baustelle</h4>${BFELDER.map(([k, l, typ]) => `
+      bstEl.innerHTML = `<h4>Neue Baustelle</h4>${BFELDER.map(([k, l, typ]) => `
         <div class="d-zeile d-feld" data-bfeld="${k}"><span class="d-label">${l}${k === "name" ? " *" : ""}</span>${eingabe(k, typ, start[k])}</div>`).join("")}`;
     } else {
       const felder = BFELDER.filter(([k]) => bst[k]);
-      bstEl.innerHTML = felder.length ? `<h4>🏗 Baustelle ändern</h4>${felder.map(([k, l, typ]) => {
+      bstEl.innerHTML = felder.length ? `<h4>Baustelle ändern</h4>${felder.map(([k, l, typ]) => {
         const vorher = alt?.[k] || "";
         const gleich = String(vorher) === String(bst[k]);
         const an = !gleich && (!bst.neu || !vorher);
@@ -242,7 +243,7 @@ function vorschau(erg, vorgabeId, text) {
       else patch[z.dataset.sb] = wert(z, "wert");
     }
     if (form.notizAn?.checked && form.notiz.value.trim()) {
-      patch.notiz = [alt.notiz, `📝 ${new Date().toLocaleDateString("de-DE")}: ${form.notiz.value.trim()}`].filter(Boolean).join("\n");
+      patch.notiz = [alt.notiz, `${ic("file-pen-line")} ${new Date().toLocaleDateString("de-DE")}: ${form.notiz.value.trim()}`].filter(Boolean).join("\n");
     }
     let baustelleId = wahl;
     if (wahl === "__neu") baustelleId = (await store.speichern({ ...alt, ...patch })).id;

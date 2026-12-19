@@ -91,7 +91,7 @@ function vorschau(erg, { vorgabe, ablage, name, mehrere }) {
 
     dialog.innerHTML = `
       <form method="dialog" class="dlg altangebot">
-        <h3>📄 Altes Angebot übernehmen${esc(mehrere)}</h3>
+        <h3>Altes Angebot übernehmen${esc(mehrere)}</h3>
         <p class="leise klein">${esc(name)} – bitte kurz prüfen. Alles lässt sich ändern.</p>
         ${erg.hinweise ? `<p class="hinweisbox klein">${esc(erg.hinweise)}</p>` : ""}
         <div class="felder">

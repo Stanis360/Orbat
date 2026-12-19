@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 // Unterschrift am Handy: Regiebericht (Stunden + Material) oder Abnahme vom Kunden unterschreiben lassen.
 // Das unterschriebene Dokument wird sofort festgehalten und als PDF in der Baustelle abgelegt.
 import * as store from "./store.js";
@@ -152,7 +153,7 @@ export function unterschreiben(b, nachher) {
   const bisStd = [heute(), tage.at(-1) || ""].sort().at(-1);
   dialog.innerHTML = `
     <form method="dialog" class="dlg u-dlg">
-      <h3>✍ Unterschreiben lassen</h3>
+      <h3>Unterschreiben lassen</h3>
       <div class="filter" role="radiogroup">
         <label class="chip"><input type="radio" name="art" value="regie" checked hidden> Regiebericht</label>
         <label class="chip"><input type="radio" name="art" value="abnahme" hidden> Abnahme</label>
@@ -170,7 +171,7 @@ export function unterschreiben(b, nachher) {
       <p class="dlg-info" data-info></p>
       <div class="dlg-knoepfe"><span class="platz"></span>
         <button type="button" class="btn" data-abbrechen>Abbrechen</button>
-        <button type="submit" class="btn primaer">✓ Unterschrift speichern</button>
+        <button type="submit" class="btn primaer">${ic("check")} Unterschrift speichern</button>
       </div>
     </form>`;
   const form = $("form", dialog);
@@ -191,7 +192,7 @@ export function unterschreiben(b, nachher) {
         ${mat.map((m) => `<li>${esc(m.bezeichnung)} · ${fmt(zahl(m.menge) || 0, 3)} ${esc(m.einheit || "")}</li>`).join("")}</ul>`;
       if (!std.length && !mat.length) html = `<p class="warn">In diesem Zeitraum sind keine Stunden und kein Material eingetragen.</p>`;
       const doppelt = alle.filter((u) => u.art === "regie" && u.von <= form.bis.value && u.bis >= form.von.value);
-      if (doppelt.length) html += `<p class="warn klein">⚠ Ein Teil dieses Zeitraums ist schon unterschrieben (${doppelt.map((u) => kurzDatum(u.von) + "–" + kurzDatum(u.bis)).join(", ")}).</p>`;
+      if (doppelt.length) html += `<p class="warn klein">${ic("triangle-alert")} Ein Teil dieses Zeitraums ist schon unterschrieben (${doppelt.map((u) => kurzDatum(u.von) + "–" + kurzDatum(u.bis)).join(", ")}).</p>`;
     } else {
       const ar = arbeiten(b);
       html = ar.length ? `<ul>${ar.map((m) => `<li>${esc(m.bezeichnung)} · ${fmt(zahl(m.menge) || 0, 3)} ${esc(m.einheit || "")}</li>`).join("")}</ul>` : `<p>Fliesenarbeiten laut Auftrag (keine einzelnen Arbeiten eingetragen).</p>`;
@@ -243,7 +244,7 @@ function ergebnis(b, u, datei, fehler, nachher) {
         : `<p class="warnbox klein">Die Unterschrift ist gespeichert, aber das PDF ist noch nicht abgelegt: ${esc(fehler)}. Das geht später bei der Baustelle unter „Unterschrieben“ → „PDF ablegen“.</p>`}
       <div class="dlg-knoepfe u-ende"><span class="platz"></span>
         ${fertigFrage ? `<button type="button" class="btn" data-fertig>Baustelle auf „Fertig“</button>` : ""}
-        ${datei ? `<button type="button" class="btn" data-senden>📧 An Kunden senden</button>` : ""}
+        ${datei ? `<button type="button" class="btn" data-senden>${ic("mail")} An Kunden senden</button>` : ""}
         <button type="submit" class="btn primaer">Schließen</button>
       </div>
     </form>`;
@@ -267,9 +268,9 @@ function ergebnis(b, u, datei, fehler, nachher) {
 export function unterschriftenKarte(b) {
   const alle = unterschriften(b.id);
   if (!alle.length) return "";
-  return `<h2>✍ Unterschrieben (${alle.length})</h2>
+  return `<h2>Unterschrieben (${alle.length})</h2>
     <div class="karte liste-kompakt">${alle.map((u) => `<div class="zeile datei" data-u="${u.id}" role="button" tabindex="0">
-      <span class="datei-name">${u.art === "regie" ? "⏱" : "✅"} ${esc(ARTEN[u.art])}${u.art === "regie" && u.von ? ` ${kurzDatum(u.von)}${u.bis !== u.von ? "–" + kurzDatum(u.bis) : ""}` : ""}
+      <span class="datei-name">${u.art === "regie" ? ic("timer") : ic("circle-check")} ${esc(ARTEN[u.art])}${u.art === "regie" && u.von ? ` ${kurzDatum(u.von)}${u.bis !== u.von ? "–" + kurzDatum(u.bis) : ""}` : ""}
         <small class="leise">${esc([`von ${u.name}`, `${kurzDatum(u.datum)} ${u.zeit || ""}`.trim(), u.art === "abnahme" && (u.maengel ? "mit Mängeln" : "ohne Mängel"), u.gesendet && "gesendet " + kurzDatum(u.gesendet)].filter(Boolean).join(" · "))}</small></span>
       ${u.dateiId ? "" : `<button class="btn klein-btn" data-u-pdf="${u.id}">PDF ablegen</button>`}
     </div>`).join("")}</div>`;

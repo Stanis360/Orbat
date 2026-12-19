@@ -324,7 +324,7 @@ export function insAngebot(b, { fertig } = {}) {
 
   dialog.innerHTML = `
     <form method="dialog" class="dlg aufmass">
-      <h3>📐 Maße ins Angebot</h3>
+      <h3>Maße ins Angebot</h3>
       <p class="leise klein">Aus deinen Maßen werden Positionen mit Menge – für Angebot, Rechnung und Aufstellung. Was schon drin ist, wird ersetzt statt doppelt gezählt.</p>
       ${arbeiten.length ? "" : `<p class="warnbox klein">In deiner Preisliste ist noch keine Arbeit (Art = Arbeit), z.B. „Boden verlegen“ in m². <a class="link" href="#/preise/arbeit">Preisliste öffnen</a></p>`}
       <label class="feld check"><input type="checkbox" name="jeRaum" ${jeRaum ? "checked" : ""}><span>Je Raum eine eigene Zeile (z.B. „Boden verlegen – Bad“)</span></label>

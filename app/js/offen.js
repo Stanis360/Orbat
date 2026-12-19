@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 // Übersicht „Was ist offen?“: Angebote ohne Antwort (nachfassen), fertige Baustellen ohne Rechnung,
 // offene Rechnungen (bezahlt abhaken, Zahlungserinnerung) und Nachkalkulation je Baustelle.
 import * as store from "./store.js";
@@ -55,7 +56,7 @@ function kalkulation(b) {
 
 // ---------- Ansicht ----------
 export function ansicht(kopf, inhalt) {
-  kopf("Was ist offen?");
+  kopf("Offen");
   const { angebote, ohneRechnung, rechnungen, bezahlt } = listen();
   const summeOffen = rechnungen.reduce((a, r) => a + r.betrag, 0);
   const kalkAlle = store.getMeta("kalkAlle", false);
@@ -67,38 +68,38 @@ export function ansicht(kopf, inhalt) {
   const name = (b) => `<a class="link" href="#/b/${b.id}"><b>${esc(b.name)}</b></a>${b.kunde ? ` <span class="leise">· ${esc(b.kunde)}</span>` : ""}`;
 
   inhalt.innerHTML = `
-    <h2>📄 Angebote ohne Antwort <small class="leise">${angebote.length}</small></h2>
+    <h2>Angebote ohne Antwort <small class="leise">${angebote.length}</small></h2>
     <div class="liste">
       ${angebote.map(({ b, betrag, seit, tage }) => `<div class="karte offen-karte ${tage >= NACHFASSEN_NACH ? "faellig" : ""}">
         <div class="zeile"><span>${name(b)}</span><b>${euro(betrag)}</b></div>
         <div class="leise klein">Angebot Nr. ${esc(b.angebotNr)} vom ${kurz(b.angebotDatum)}${b.angebotGesendet ? ` · gesendet ${kurz(b.angebotGesendet)}` : " · noch nicht per E-Mail gesendet"}${b.angebotNachgefasst ? ` · nachgefasst ${kurz(b.angebotNachgefasst)}` : ""}</div>
         ${tage >= NACHFASSEN_NACH ? `<div class="warn klein">⏰ Seit ${tage} Tagen keine Antwort – nachfassen?</div>` : seit ? `<div class="leise klein">${b.angebotNachgefasst ? "Nachgefasst" : b.angebotGesendet ? "Gesendet" : "Erstellt"} ${tageText(tage)}</div>` : ""}
         <div class="knopfreihe">
-          <button class="btn klein-btn" data-nachfassen="${b.id}">📧 Nachfassen</button>
-          <button class="btn klein-btn" data-antwort="angenommen" data-id="${b.id}">✓ Angenommen</button>
-          <button class="btn klein-btn" data-antwort="abgelehnt" data-id="${b.id}">✕ Abgelehnt</button>
+          <button class="btn klein-btn" data-nachfassen="${b.id}">${ic("mail")} Nachfassen</button>
+          <button class="btn klein-btn" data-antwort="angenommen" data-id="${b.id}">${ic("check")} Angenommen</button>
+          <button class="btn klein-btn" data-antwort="abgelehnt" data-id="${b.id}">${ic("x")} Abgelehnt</button>
         </div>
       </div>`).join("") || `<p class="leise klein">Keine offenen Angebote. Ein Angebot erscheint hier, sobald du es druckst, als PDF ablegst oder sendest.</p>`}
     </div>
 
-    ${ohneRechnung.length ? `<h2>✅ Fertig, aber noch keine Rechnung <small class="leise">${ohneRechnung.length}</small></h2>
+    ${ohneRechnung.length ? `<h2>Fertig, aber noch keine Rechnung <small class="leise">${ohneRechnung.length}</small></h2>
     <div class="liste">
       ${ohneRechnung.map(({ b, betrag }) => `<div class="karte offen-karte faellig">
         <div class="zeile"><span>${name(b)}</span><b>${euro(betrag)} <small class="leise">netto</small></b></div>
-        <div class="knopfreihe"><a class="btn primaer klein-btn" href="#/dok/${b.id}/rechnung">📄 Rechnung schreiben</a>
-          <button class="btn klein-btn" data-abgerechnet="${b.id}">✓ Schon abgerechnet</button></div>
+        <div class="knopfreihe"><a class="btn primaer klein-btn" href="#/dok/${b.id}/rechnung">${ic("file-text")} Rechnung schreiben</a>
+          <button class="btn klein-btn" data-abgerechnet="${b.id}">${ic("check")} Schon abgerechnet</button></div>
       </div>`).join("")}
     </div>` : ""}
 
-    <h2>💶 Rechnungen offen <small class="leise">${rechnungen.length}${rechnungen.length ? ` · ${euro(summeOffen)}` : ""}</small></h2>
+    <h2>Rechnungen offen <small class="leise">${rechnungen.length}${rechnungen.length ? ` · ${euro(summeOffen)}` : ""}</small></h2>
     <div class="liste">
       ${rechnungen.map(({ b, betrag, tage }) => `<div class="karte offen-karte ${tage >= FAELLIG_NACH ? "faellig" : ""}">
         <div class="zeile"><span>${name(b)}</span><b>${euro(betrag)}</b></div>
         <div class="leise klein">Rechnung Nr. ${esc(b.rechnungNr)} vom ${kurz(b.rechnungDatum)} · ${tageText(tage)}${b.rechnungGesendet ? ` · gesendet ${kurz(b.rechnungGesendet)}` : ""}${b.erinnert ? ` · erinnert ${kurz(b.erinnert)}` : ""}</div>
         ${tage >= FAELLIG_NACH ? `<div class="warn klein">⏰ Seit ${tage} Tagen offen</div>` : ""}
         <div class="knopfreihe">
-          <button class="btn primaer klein-btn" data-bezahlt="${b.id}">✓ Bezahlt</button>
-          <button class="btn klein-btn" data-erinnern="${b.id}">📧 Zahlungserinnerung</button>
+          <button class="btn primaer klein-btn" data-bezahlt="${b.id}">${ic("check")} Bezahlt</button>
+          <button class="btn klein-btn" data-erinnern="${b.id}">${ic("mail")} Zahlungserinnerung</button>
         </div>
       </div>`).join("") || `<p class="leise klein">Keine offenen Rechnungen.</p>`}
     </div>
@@ -106,7 +107,7 @@ export function ansicht(kopf, inhalt) {
       ${bezahlt.map((b) => `<div class="zeile klein"><span>${esc(b.name)} · Nr. ${esc(b.rechnungNr)}</span><span>${euro(rechnungNetto(b))} · ${kurz(b.bezahlt)} <button class="mini" data-unbezahlt="${b.id}" title="Doch nicht bezahlt">↺</button></span></div>`).join("")}
     </details>` : ""}
 
-    <h2>📊 Nachkalkulation</h2>
+    <h2>Nachkalkulation</h2>
     <p class="leise klein">Was nach Abzug des Material-Einkaufs pro Arbeitsstunde übrig bleibt (Umsatz netto mit Nachlass − Einkaufspreise, geteilt durch die Stunden).</p>
     <div class="filter">
       <button class="chip ${kalkAlle ? "" : "aktiv"}" data-kalk="0">Laufende &amp; letzte 3 Monate</button>
@@ -121,7 +122,7 @@ export function ansicht(kopf, inhalt) {
             <span>Umsatz ${euro(k.umsatz)}</span><span>Material-EK ${euro(k.matEk)}</span><span>${fmt(k.std)} Std.</span><span>bleibt ${euro(k.ertrag)}</span>
           </div>
           ${k.angebot ? `<div class="leise klein">Angebot ${euro(k.angebot)} · jetzt ${abw >= 0 ? "+" : ""}${fmt(abw, 0)} %</div>` : ""}
-          ${k.ohneEk ? `<div class="warn klein">${k.ohneEk} Material-Position(en) ohne Einkaufspreis – das Ergebnis ist zu gut.</div>` : ""}
+          ${k.ohneEk ? `<div class="warn klein">${k.ohneEk} ${k.ohneEk === 1 ? "Material-Position" : "Material-Positionen"} ohne Einkaufspreis – das Ergebnis ist zu gut.</div>` : ""}
         </div>`;
       }).join("") || `<p class="leise klein">Noch keine Baustellen mit Stunden oder Preisen.</p>`}
     </div>`;
@@ -157,7 +158,7 @@ async function nachfassen(b, danach) {
     text: `Guten Tag${b.kunde ? " " + b.kunde : ""},\n\nvor einiger Zeit haben wir Ihnen unser Angebot Nr. ${b.angebotNr} vom ${kurz(b.angebotDatum)} für „${b.name}“ geschickt. Ich wollte kurz nachfragen, ob Sie es schon anschauen konnten.\n\nBei Fragen oder Änderungswünschen melden Sie sich gerne – ich passe das Angebot gerne an.\n\nMit freundlichen Grüßen\n${gruss()}`,
     anhaenge: pdf ? [{ id: pdf.id, name: pdf.name, an: true }] : [],
     oben: (b.email ? "" : `<p class="warnbox klein">Für diese Baustelle ist noch keine E-Mail-Adresse eingetragen.</p>`)
-      + (pdf ? "" : `<p class="hinweisbox klein">Das Angebot liegt noch nicht als PDF vor. Im Angebot einmal „📁 Nur als PDF ablegen“ tippen, dann wird es hier angehängt.</p>`),
+      + (pdf ? "" : `<p class="hinweisbox klein">Das Angebot liegt noch nicht als PDF vor. Im Angebot einmal „${ic("folder")} Nur als PDF ablegen“ tippen, dann wird es hier angehängt.</p>`),
   });
   if (gesendet) { await store.speichern({ ...store.get(b.id), angebotNachgefasst: heute() }); danach(); }
 }
