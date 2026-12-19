@@ -8,7 +8,7 @@ import * as ki from "./ki.js";
 import * as update from "./update.js";
 import { $, esc, zahl, heute, herunterladen, statusText } from "./ui.js";
 
-const nichtErreichbar = "⚪ Server nicht erreichbar – geht nur, wenn der PC zu Hause erreichbar ist.";
+const nichtErreichbar = "⚪ PC zu Hause nicht erreichbar";
 const fehlerText = (err) => (err.message === "Failed to fetch" ? "Der Server ist nicht erreichbar." : err.message);
 const uhr = (t) => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 const tagUhr = (t) => new Date(t).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -45,6 +45,23 @@ function syncText(s) {
 }
 // Sync-Stand live nachführen, solange die Seite offen ist
 sync.beiStatus((s) => { const el = $("#sync-info"); statusText(el, syncText(s)); statusText($('[data-kurz="sync"]'), syncText(s)); });
+
+// ---------- Design (nur auf diesem Gerät, steht im localStorage, damit es beim Start sofort greift) ----------
+const DESIGNS = [
+  { k: "", name: "Standard", text: "Waldgrün, hell oder dunkel wie das Handy", farben: ["#2b4a2f", "#f3f2ee", "#ffffff"], kopf: "#2b4a2f" },
+  { k: "signal", name: "Signal", text: "Schwarz und Signalgelb, gut lesbar in der Sonne", farben: ["#161616", "#f5b800", "#ffffff"], kopf: "#161616" },
+  { k: "stein", name: "Stein", text: "Schiefergrau, Naturstein und Terrakotta", farben: ["#474c52", "#b4532a", "#ebe7e0"], kopf: "#474c52" },
+  { k: "plan", name: "Plan", text: "Bauplan-Blau auf Karopapier", farben: ["#1f3a5f", "#2f7dd1", "#eef2f7"], kopf: "#1f3a5f" },
+];
+function aktuellesDesign() {
+  try { const d = localStorage.getItem("design") || ""; return DESIGNS.some((x) => x.k === d) ? d : ""; } catch { return ""; }
+}
+function designSetzen(k) {
+  try { if (k) localStorage.setItem("design", k); else localStorage.removeItem("design"); } catch {}
+  if (k) document.documentElement.dataset.design = k; else delete document.documentElement.dataset.design;
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.content = DESIGNS.find((d) => d.k === k)?.kopf || "#2b4a2f";
+}
 
 // ---------- Bereiche ----------
 const BEREICHE = {
@@ -296,6 +313,22 @@ const BEREICHE = {
     kurz: async () => updateText(await update.status(true)),
     html: () => update.bereichHtml(),
     verknuepfen: () => update.verknuepfen(),
+  },
+  design: {
+    icon: ic("palette"), titel: "Design", gruppe: "App",
+    kurz: () => DESIGNS.find((d) => d.k === aktuellesDesign()).name,
+    html: () => `
+      <div class="karte menue design-wahl">${DESIGNS.map((d) => `
+        <label class="menue-punkt">
+          <input type="radio" name="design" value="${d.k}" ${d.k === aktuellesDesign() ? "checked" : ""}>
+          <span class="design-farben">${d.farben.map((f) => `<span style="background:${f}"></span>`).join("")}</span>
+          <span><b>${d.name}</b><small class="leise">${d.text}</small></span>
+        </label>`).join("")}
+      </div>
+      <p class="leise klein">Gilt nur auf diesem Gerät. Die Designs sind immer hell, auch wenn das Handy auf dunkel steht – außer Standard.</p>`,
+    verknuepfen() {
+      document.querySelectorAll('input[name="design"]').forEach((r) => (r.onchange = () => designSetzen(r.value)));
+    },
   },
   allgemein: {
     icon: ic("user"), titel: "Allgemein", gruppe: "App",

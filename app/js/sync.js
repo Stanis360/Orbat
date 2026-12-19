@@ -173,7 +173,7 @@ export async function jetzt() {
   } catch (e) {
     setzen({
       zustand: "offline",
-      text: e.passwort ? e.message : "Server nicht erreichbar – wird später synchronisiert",
+      text: e.passwort ? e.message : "PC zu Hause nicht erreichbar – wird später abgeglichen",
     });
   } finally {
     laeuft = false;

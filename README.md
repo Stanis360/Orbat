@@ -4,7 +4,7 @@ Damit erfasst du deine Baustellen auf **Handy und PC**. Alle Daten liegen **dire
 Sobald ein Gerät den **kleinen Server auf deinem PC zu Hause** erreicht, gleicht es die Daten automatisch mit den anderen Geräten ab. Eine Cloud oder ein Konto brauchst du dafür nicht.
 
 **So ist die App aufgebaut:** Unten (am PC oben) ist immer die Leiste mit **Baustellen · Offen · Bestellen · Preise · Mehr**.
-Die Zahlen an „Offen“ und „Bestellen“ zeigen, was gerade auf dich wartet. Unter **Mehr** liegen alle Einstellungen, jeweils mit Status (grüner Punkt: an, orange: braucht etwas, grau: aus).
+Die Zahlen an „Offen“ und „Bestellen“ zeigen, was gerade auf dich wartet. Unter **Mehr** liegen alle Einstellungen, jeweils mit Status (grüner Punkt: an, orange: braucht etwas, grau: aus). Unter **Mehr › Design** wählst du das Aussehen: Standard, Signal (gut lesbar in der Sonne), Stein oder Plan – gilt je Gerät.
 In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung · Aufstellung**, **Diktieren**, **Bearbeiten**; diktieren geht auch überall mit dem **Mikrofon** oben rechts), darunter die Zahlen (Gesamt, Stunden, Material) und die Reiter Maße, Stunden, Material, Pläne und Fotos.
 
 **Funktionen**

@@ -57,7 +57,7 @@ sync.beiStatus((s) => {
   let klasse = "grau", text = "Offline";
   if (s.zustand === "laeuft") { klasse = "blau"; text = "Sync …"; }
   else if (s.zustand === "ok" && !s.wartend) { klasse = "gruen"; text = "Aktuell"; }
-  else if (s.wartend) { klasse = "orange"; text = `${s.wartend} offen`; }
+  else if (s.wartend) { klasse = "orange"; text = `${s.wartend} warten`; }
   else if (s.zustand === "aus") { klasse = "grau"; text = "Kein Sync"; }
   if (s.fotos && s.zustand !== "laeuft") { klasse = "blau"; text = s.fotos.replace(/^Fotos (laden|hochladen) /, "Fotos "); }
   syncKnopf.className = "sync " + klasse;
@@ -105,9 +105,8 @@ function ansichtListe() {
 
   inhalt.innerHTML = `
     ${update.verfuegbar() ? `<a class="update-hinweis" href="#/einstellungen/update">${ic("refresh-cw")} Neue Version der App verfügbar – hier tippen zum Installieren</a>` : ""}
-    <div class="suchzeile mit-knopf">
+    <div class="suchzeile">
       <input id="suche" type="search" placeholder="Suchen" value="${esc(sessionStorage.getItem("suche") || "")}">
-      <button class="btn" id="diktieren" title="Diktieren: Stunden, Material, Maße sprechen">${ic("mic")} Diktieren</button>
     </div>
     ${suche ? `<p class="leise klein such-hinweis">Suche in allen Baustellen – auch fertigen und im Steckbrief (Fliese, Charge, Fugenfarbe …)</p>` : `<div class="filter">
       ${[["offen", "Offen"], ["fertig", "Fertig"], ["alle", "Alle"]].map(([k, l]) => `<button class="chip ${k === filter ? "aktiv" : ""}" data-filter="${k}">${l} <small>${anzahl[k]}</small></button>`).join("")}
@@ -128,8 +127,9 @@ function ansichtListe() {
         </a>`;
       }).join("") || `<div class="leer">${suche ? "Nichts gefunden." : "Noch keine Baustellen.<br>Tippe auf <b>＋</b>, um die erste anzulegen."}</div>`}
     </div>
-    ${suche ? "" : `<button class="btn breit leise-btn" id="altangebote" title="Deine alten Angebote (PDF, z.B. aus dem Drive) einlesen – die Positionen kommen in die Baustelle">${ic("file-text")} Alte Angebote einlesen</button>
-    <button class="btn breit leise-btn" id="konzession" title="Foto oder PDF der Baukonzession – legt je Bauherr eine Baustelle mit Name, Adresse und Steuernummer an">${ic("camera")} Baukonzession einlesen</button>`}
+    ${suche ? "" : `<div class="einlesen leise klein"><span>Einlesen:</span>
+      <button class="chip" id="altangebote" title="Deine alten Angebote (PDF) einlesen – die Positionen kommen in die Baustelle">${ic("file-text")} Altes Angebot</button>
+      <button class="chip" id="konzession" title="Foto oder PDF der Baukonzession – legt je Bauherr eine Baustelle an">${ic("camera")} Baukonzession</button></div>`}
     <button class="fab" id="neu" aria-label="Neue Baustelle">＋</button>`;
   $("#suche").addEventListener("input", (e) => {
     sessionStorage.setItem("suche", e.target.value);
@@ -139,8 +139,7 @@ function ansichtListe() {
   });
   inhalt.querySelectorAll("[data-filter]").forEach((b) => (b.onclick = async () => { await store.setMeta("filter", b.dataset.filter); ansichtListe(); }));
   $("#neu").onclick = () => baustelleBearbeiten();
-  $("#diktieren").onclick = () => diktieren();
-  const alt = $("#altangebote");
+    const alt = $("#altangebote");
   if (alt) alt.onclick = () => altangebot.einlesen({ fertig: (id) => { location.hash = `#/dok/${id}/angebot`; } });
   const konz = $("#konzession");
   if (konz) konz.onclick = () => konzession.einlesen({ fertig: () => zeigen() });
@@ -207,9 +206,8 @@ function tabInfo(b, ziel) {
     </div>` : ""}
     <div class="aktionen">
       <a class="btn primaer breit" href="#/dok/${b.id}/angebot">${ic("file-text")} Angebot · Rechnung · Aufstellung</a>
-      <button class="btn" id="diktieren-b">${ic("mic")} Diktieren</button>
+      <a class="btn" href="#/werkvertrag/${b.id}">${ic("file-pen-line")} Werkvertrag${b.wvErstellt ? ` <small class="leise">(abgelegt ${datum(b.wvErstellt)})</small>` : ""}</a>
       <button class="btn" id="bearbeiten">${ic("pencil")} Bearbeiten</button>
-      <a class="btn breit" href="#/werkvertrag/${b.id}">${ic("file-pen-line")} Werkvertrag${b.wvErstellt ? ` <small class="leise">(abgelegt ${datum(b.wvErstellt)})</small>` : ""}</a>
     </div>
     <div class="karte zahlen">
       <a href="#/bericht/${b.id}"><small>Gesamt netto</small><b>${euro(s.stdVk + s.matVk)}</b></a>
@@ -245,7 +243,6 @@ function tabInfo(b, ziel) {
   $("#unterschreiben").onclick = () => unterschrift.unterschreiben(b, zeigen);
   steckbriefVerknuepfen(ziel, b, zeigen);
   unterschrift.unterschriftenVerknuepfen(ziel, (d) => ki.dateiOeffnen(d), zeigen);
-  $("#diktieren-b").onclick = () => diktieren(b.id);
   $("#bezahlt")?.addEventListener("click", async () => { await store.speichern({ ...store.get(b.id), bezahlt: heute() }); zeigen(); });
   ziel.querySelectorAll("[data-pruefen]").forEach((el) => (el.onclick = () => ki.vorschlagPruefen(b, store.get(el.dataset.pruefen))));
   ziel.querySelectorAll("[data-verwerfen]").forEach((el) => (el.onclick = async () => {
