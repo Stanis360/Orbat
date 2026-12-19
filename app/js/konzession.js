@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 // Baukonzession einlesen (Foto oder PDF): Die KI liest Bauvorhaben, Bauparzelle und alle Bauherren
 // mit Steuernummer und Wohnadresse. Für jeden Bauherrn entsteht eine eigene Baustelle (eigener
 // Kundenordner). Danach lässt sich für jede Baustelle gleich der Werkvertrag machen.
@@ -65,13 +66,13 @@ function vorschau(erg, alleSeiten) {
     const kat = erg.mwst_kategorie && MWST.some((m) => m.k === erg.mwst_kategorie) ? erg.mwst_kategorie : "";
     const cfHinweis = (cf) => {
       const ok = steuernummerOk(cf);
-      return ok === false ? `<small class="warn" data-cf>⚠ Prüfzeichen stimmt nicht – Steuernummer bitte mit dem Dokument vergleichen</small>`
+      return ok === false ? `<small class="warn" data-cf>${ic("triangle-alert")} Prüfzeichen stimmt nicht – Steuernummer bitte mit dem Dokument vergleichen</small>`
         : ok ? `<small class="leise" data-cf>✓ Steuernummer geprüft</small>` : `<small class="leise" data-cf></small>`;
     };
 
     dialog.innerHTML = `
       <form method="dialog" class="dlg altangebot konzession">
-        <h3>📷 Baukonzession übernehmen</h3>
+        <h3>Baukonzession übernehmen</h3>
         <p class="leise klein">Für jeden angehakten Bauherrn wird eine eigene Baustelle angelegt. Bitte kurz prüfen – alles lässt sich ändern.</p>
         ${erg.hinweise ? `<p class="hinweisbox klein">${esc(erg.hinweise)}</p>` : ""}
         <div class="felder">
@@ -118,7 +119,7 @@ function vorschau(erg, alleSeiten) {
       const ok = steuernummerOk(e.target.value);
       const el = e.target.parentElement.querySelector("[data-cf]");
       el.className = ok === false ? "warn" : "leise";
-      el.textContent = ok === false ? "⚠ Prüfzeichen stimmt nicht – bitte mit dem Dokument vergleichen" : ok ? "✓ Steuernummer geprüft" : "";
+      el.textContent = ok === false ? "Prüfzeichen stimmt nicht – bitte mit dem Dokument vergleichen" : ok ? "✓ Steuernummer geprüft" : "";
     });
 
     let erledigt = false;
@@ -200,7 +201,7 @@ function ergebnis(ids, fertig) {
       <h3>✓ ${bs.length === 1 ? "Baustelle angelegt" : `${bs.length} Baustellen angelegt`}</h3>
       <div class="karte liste-kompakt">${bs.map((b) => `<div class="zeile">
         <span>${esc(b.name)}${b.kunde && b.kunde !== b.name ? `<br><small class="leise">${esc(b.kunde)}</small>` : ""}</span>
-        <span class="knoepfe konz-knoepfe"><a class="btn primaer klein-btn" href="#/werkvertrag/${b.id}">📝 Werkvertrag</a><a class="btn klein-btn" href="#/b/${b.id}">Öffnen</a></span>
+        <span class="knoepfe konz-knoepfe"><a class="btn primaer klein-btn" href="#/werkvertrag/${b.id}">${ic("file-pen-line")} Werkvertrag</a><a class="btn klein-btn" href="#/b/${b.id}">Öffnen</a></span>
       </div>`).join("")}</div>
       <div class="dlg-knoepfe"><span class="platz"></span><button class="btn" data-zu>Schließen</button></div>
     </div>`;

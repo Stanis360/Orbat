@@ -1,6 +1,7 @@
+import { ic } from "./icons.js";
 // Update per Knopfdruck: neue Version vom Server zu Hause installieren lassen
 import * as sync from "./sync.js";
-import { $, esc } from "./ui.js";
+import { $, esc, statusText } from "./ui.js";
 
 let zuletzt = null, zuletztZeit = 0;
 
@@ -29,7 +30,7 @@ export function bereichHtml() {
       <p class="klein" id="update-status">Status wird geprüft …</p>
       <div id="update-liste"></div>
       <div class="knopfreihe">
-        <button class="btn primaer" type="button" id="update-installieren" hidden>⬇ Jetzt installieren</button>
+        <button class="btn primaer" type="button" id="update-installieren" hidden>${ic("download")} Jetzt installieren</button>
         <button class="btn" type="button" id="update-pruefen">Nach Updates suchen</button>
       </div>
       <details id="update-schluessel">
@@ -52,14 +53,14 @@ function anzeigen(s, meldung) {
   knopf.hidden = !s?.verfuegbar || !!s?.installiert_gerade;
   if (s && !s.schluessel) $("#update-schluessel").open = true;
   const installiert = s?.installiert ? `Installiert: Version vom ${tag(s.installiert.datum)}.` : "";
-  el.textContent = meldung || (!s ? "⚪ Server nicht erreichbar – das Update geht nur, wenn der PC erreichbar ist."
+  statusText(el, meldung || (!s ? "⚪ Server nicht erreichbar – das Update geht nur, wenn der PC erreichbar ist."
     : s.installiert_gerade ? "🔵 " + (s.schritt || "Update läuft …")
     : !s.schluessel ? "⚪ Noch kein GitHub-Schlüssel eingetragen (siehe unten) – danach geht das Update per Knopfdruck."
     : s.fehler ? "🟠 " + s.fehler
     : s.prueft ? "🔵 Suche nach Updates …"
     : s.verfuegbar ? `🟢 Neue Version vom ${tag(s.neueste?.datum)} verfügbar. ${installiert}`
     : s.geprueft ? `✓ Die App ist auf dem neuesten Stand. ${installiert} Zuletzt nachgesehen: ${zeit(s.geprueft)}.`
-    : `${installiert} Noch nicht nach Updates gesucht.`);
+    : `${installiert} Noch nicht nach Updates gesucht.`));
   liste.innerHTML = s?.verfuegbar && s.aenderungen?.length
     ? `<p class="klein"><b>${s.installiert ? "Neu seit deiner Version" : "Die letzten Änderungen"}:</b></p>
        <ul class="update-aenderungen klein">${s.aenderungen.slice(0, 15).map((a) => `<li>${esc(a.nachricht)} <span class="leise">(${tag(a.datum)})</span></li>`).join("")}</ul>`

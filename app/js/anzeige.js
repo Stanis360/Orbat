@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 // Dokumente (PDF, Bilder, Text) am Handy direkt in der App ansehen – ohne Download und ohne andere App.
 // Zoomen mit zwei Fingern, Doppeltippen oder + / −. Die „Zurück“-Taste des Handys schließt die Ansicht.
 // PDF-Seiten werden erst gezeichnet, wenn sie ins Bild kommen (auch bei großen Plänen flüssig).
@@ -23,10 +24,10 @@ export function anzeigen({ titel, mime, laden, speichern, teilen }) {
   el.className = "betrachter dok-betrachter";
   el.innerHTML = `
     <div class="bt-kopf">
-      <button class="bt-knopf" data-zu aria-label="Schließen">✕</button>
+      <button class="bt-knopf" data-zu aria-label="Schließen">${ic("x")}</button>
       <span class="bt-info"></span>
       ${teilen ? `<button class="bt-knopf" data-teilen aria-label="Teilen" title="Teilen (z.B. WhatsApp, E-Mail)">⤴</button>` : ""}
-      ${speichern ? `<button class="bt-knopf" data-speichern aria-label="Herunterladen" title="Herunterladen / mit anderer App öffnen">⬇</button>` : ""}
+      ${speichern ? `<button class="bt-knopf" data-speichern aria-label="Herunterladen" title="Herunterladen / mit anderer App öffnen">${ic("download")}</button>` : ""}
     </div>
     <div class="db-flaeche"><div class="db-seiten"><div class="db-meldung"><div class="kreisel"></div><p>Wird geladen …</p></div></div></div>
     <div class="db-leiste">
@@ -218,10 +219,10 @@ export function anzeigen({ titel, mime, laden, speichern, teilen }) {
       if (art === "application/pdf") await pdfZeigen(blob);
       else if (/^image\//.test(art)) await bildZeigen(blob);
       else if (/^text\//.test(art)) textZeigen(await blob.text());
-      else meldung("Diese Datei kann die App nicht selbst anzeigen – oben mit ⬇ herunterladen.");
+      else meldung("Diese Datei kann die App nicht selbst anzeigen – oben mit " + ic("download") + " herunterladen.");
     } catch (e) {
       console.warn(e);
-      if (!zu) meldung("Die Datei lässt sich nicht anzeigen" + (e?.name === "InvalidPDFException" ? " (beschädigtes PDF)" : "") + ". Oben mit ⬇ herunterladen und mit einer anderen App öffnen.");
+      if (!zu) meldung("Die Datei lässt sich nicht anzeigen" + (e?.name === "InvalidPDFException" ? " (beschädigtes PDF)" : "") + ". Oben mit " + ic("download") + " herunterladen und mit einer anderen App öffnen.");
     }
   }
 

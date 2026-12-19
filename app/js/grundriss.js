@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 // Einfacher Grundriss-Editor (SVG). Einheiten intern: Zentimeter.
 // Elemente: { t:"w", art:"wand"|"fenster"|"tuer"|"linie", x1,y1,x2,y2 }  und  { t:"t", x,y, s:"Text" }
 
@@ -11,8 +12,8 @@ const WERKZEUGE = [
   ["tuer", "◜", "Tür"],
   ["linie", "┄", "Linie"],
   ["text", "T", "Text"],
-  ["auswahl", "☝", "Auswählen"],
-  ["hand", "✋", "Verschieben"],
+  ["auswahl", ic("mouse-pointer-2"), "Auswählen"],
+  ["hand", ic("hand"), "Verschieben"],
 ];
 
 function el(name, attr = {}, kinder = []) {
@@ -170,11 +171,11 @@ export function editor(wurzel, startElemente, { beiSpeichern, name }) {
     leiste.append(b);
     return b;
   };
-  const knopfRueck = aktion("↶", "Zurück", rueckgaengig);
-  aktion("⤢", "Einpassen", () => { einpassen(); zeichnen(); });
-  aktion("＋", "Zoom", () => zoomUm(1.4));
-  aktion("－", "Zoom", () => zoomUm(1 / 1.4));
-  aktion("⬇", "Bild", () => alsBild(els, name));
+  const knopfRueck = aktion(ic("undo-2"), "Zurück", rueckgaengig);
+  aktion(ic("maximize-2"), "Einpassen", () => { einpassen(); zeichnen(); });
+  aktion(ic("zoom-in"), "Zoom", () => zoomUm(1.4));
+  aktion(ic("zoom-out"), "Zoom", () => zoomUm(1 / 1.4));
+  aktion(ic("download"), "Bild", () => alsBild(els, name));
 
   const flaeche = document.createElement("div");
   flaeche.className = "ed-flaeche";

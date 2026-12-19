@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 // Einstellungen: Übersicht mit Status je Bereich, jeder Bereich als eigene Seite (#/einstellungen/<bereich>)
 import * as store from "./store.js";
 import * as sync from "./sync.js";
@@ -5,14 +6,14 @@ import * as preise from "./preise.js";
 import * as dokument from "./dokument.js";
 import * as ki from "./ki.js";
 import * as update from "./update.js";
-import { $, esc, zahl, heute, herunterladen } from "./ui.js";
+import { $, esc, zahl, heute, herunterladen, statusText } from "./ui.js";
 
 const nichtErreichbar = "⚪ Server nicht erreichbar – geht nur, wenn der PC zu Hause erreichbar ist.";
 const fehlerText = (err) => (err.message === "Failed to fetch" ? "Der Server ist nicht erreichbar." : err.message);
 const uhr = (t) => new Date(t).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 const tagUhr = (t) => new Date(t).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const hilfe = (text) => `<details class="hilfe"><summary>So funktioniert's</summary><p class="leise klein">${text}</p></details>`;
-const gespeichert = (knopf, text = "✓ Gespeichert") => { const alt = knopf.textContent; knopf.textContent = text; setTimeout(() => { knopf.textContent = alt; }, 2500); };
+const gespeichert = (knopf, text = "✓ Gespeichert") => { const alt = knopf.innerHTML; knopf.textContent = text; setTimeout(() => { knopf.innerHTML = alt; }, 2500); };
 
 // ---------- Statustexte (für die Übersicht und die Bereiche) ----------
 const kiText = (st) => !st ? nichtErreichbar
@@ -40,21 +41,21 @@ const updateText = (u) => !u ? nichtErreichbar
   : `✓ Aktuell${u.installiert ? " (Version vom " + new Date(u.installiert.datum).toLocaleDateString("de-DE") + ")" : ""}`;
 function syncText(s) {
   const z = s.zuletzt ? `zuletzt ${s.zuletzt.toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : "noch nie synchronisiert";
-  return `${s.zustand === "ok" && !s.wartend ? "🟢" : s.wartend ? "🟠" : "⚪"} ${s.text || ""} · ${z}${s.wartend ? ` · ${s.wartend} Änderung(en) warten` : ""}`;
+  return `${s.zustand === "ok" && !s.wartend ? "🟢" : s.wartend ? "🟠" : "⚪"} ${s.text || ""} · ${z}${s.wartend ? ` · ${s.wartend} ${s.wartend === 1 ? "Änderung wartet" : "Änderungen warten"}` : ""}`;
 }
 // Sync-Stand live nachführen, solange die Seite offen ist
-sync.beiStatus((s) => { const el = $("#sync-info"); if (el) el.textContent = syncText(s); const k = $('[data-kurz="sync"]'); if (k) k.textContent = syncText(s); });
+sync.beiStatus((s) => { const el = $("#sync-info"); statusText(el, syncText(s)); statusText($('[data-kurz="sync"]'), syncText(s)); });
 
 // ---------- Bereiche ----------
 const BEREICHE = {
   firma: {
-    icon: "🏢", titel: "Firmendaten", gruppe: "Firma",
+    icon: ic("building-2"), titel: "Firmendaten", gruppe: "Firma",
     kurz: () => { const f = dokument.firma(); return f.name ? `🟢 ${f.name}` : "🟠 Noch nicht eingetragen – fehlt auf Angebot und Rechnung"; },
     html: () => dokument.firmaFormular(),
     verknuepfen: () => dokument.firmaVerknuepfen(),
   },
   mail: {
-    icon: "📧", titel: "E-Mail (Gmail)", gruppe: "Verbindungen",
+    icon: ic("mail"), titel: "E-Mail (Gmail)", gruppe: "Verbindungen",
     kurz: async () => mailText(await ki.mailStatus()),
     html: () => `
       <form class="karte form" id="mail-form">
@@ -78,7 +79,7 @@ const BEREICHE = {
       const form = $("#mail-form");
       const anzeigen = (m) => {
         if (!document.body.contains(form)) return;
-        $("#mail-status").textContent = mailText(m);
+        statusText($("#mail-status"), mailText(m));
         if (!m) return;
         if (!form.email.value) form.email.value = m.email || "";
         if (!form.lieferanten.dataset.geladen && m.lieferanten) { form.lieferanten.value = m.lieferanten.join("\n"); form.lieferanten.dataset.geladen = "1"; }
@@ -113,7 +114,7 @@ const BEREICHE = {
     },
   },
   ki: {
-    icon: "🤖", titel: "KI-Assistent", gruppe: "Verbindungen",
+    icon: ic("bot"), titel: "KI-Assistent", gruppe: "Verbindungen",
     kurz: async () => kiText(await ki.status()),
     html: () => `
       <form class="karte form" id="ki-form">
@@ -127,13 +128,13 @@ const BEREICHE = {
       </form>`,
     verknuepfen() {
       const form = $("#ki-form");
-      ki.status().then((st) => { if (document.body.contains(form)) $("#ki-status").textContent = kiText(st); });
+      ki.status().then((st) => { if (document.body.contains(form)) statusText($("#ki-status"), kiText(st)); });
       form.onsubmit = async (e) => {
         e.preventDefault();
         try {
           const st = await ki.schluesselSpeichern(form.apiKey.value);
           form.apiKey.value = "";
-          $("#ki-status").textContent = kiText(st);
+          statusText($("#ki-status"), kiText(st));
           gespeichert(form.querySelector("button"));
         } catch (err) {
           alert(fehlerText(err));
@@ -142,7 +143,7 @@ const BEREICHE = {
     },
   },
   sync: {
-    icon: "🔄", titel: "Synchronisation", gruppe: "Verbindungen",
+    icon: ic("refresh-cw"), titel: "Synchronisation", gruppe: "Verbindungen",
     kurz: () => "",
     html: () => `
       <form class="karte form" id="sync-form">
@@ -161,7 +162,7 @@ const BEREICHE = {
         <p class="leise klein">Dann gehen sie auf der Baustelle auch ohne Verbindung auf. Geladen wird beim Abgleich zu Hause; fertige Baustellen werden wieder freigeräumt. <span id="dateien-stand"></span></p>
       </div>`,
     verknuepfen(neu) {
-      sync.beiStatus((s) => { const el = $("#sync-info"); if (el) el.textContent = syncText(s); })();
+      sync.beiStatus((s) => { statusText($("#sync-info"), syncText(s)); })();
       const stand = async () => {
         const el = $("#dateien-stand");
         if (!el) return;
@@ -186,7 +187,7 @@ const BEREICHE = {
     },
   },
   cloud: {
-    icon: "☁️", titel: "Sicherung in die Cloud", gruppe: "Sicherung & Ablage",
+    icon: ic("cloud"), titel: "Sicherung in die Cloud", gruppe: "Sicherung & Ablage",
     kurz: async () => cloudText(await ki.cloudStatus()),
     html: () => `
       <form class="karte form" id="cloud-form">
@@ -200,7 +201,7 @@ const BEREICHE = {
       const form = $("#cloud-form");
       const anzeigen = (c) => {
         if (!document.body.contains(form)) return;
-        $("#cloud-status").textContent = cloudText(c);
+        statusText($("#cloud-status"), cloudText(c));
         if (!c) return;
         if (!form.ordner.value) form.ordner.value = c.ordner || c.vorschlag?.pfad || "";
         form.aktiv.checked = c.aktiv;
@@ -217,13 +218,13 @@ const BEREICHE = {
         }
       };
       $("#cloud-jetzt").onclick = async () => {
-        $("#cloud-status").textContent = "🔵 Sichert gerade …";
+        statusText($("#cloud-status"), "🔵 Sichert gerade …");
         try { anzeigen(await ki.cloudSichern()); } catch (err) { alert(fehlerText(err)); anzeigen(await ki.cloudStatus()); }
       };
     },
   },
   ordner: {
-    icon: "📁", titel: "Kundenordner auf dem PC", gruppe: "Sicherung & Ablage",
+    icon: ic("folder"), titel: "Kundenordner auf dem PC", gruppe: "Sicherung & Ablage",
     kurz: async () => ordnerText(await ki.ordnerStatus()),
     html: () => `
       <form class="karte form" id="ordner-form">
@@ -239,7 +240,7 @@ const BEREICHE = {
       const form = $("#ordner-form");
       const anzeigen = (o) => {
         if (!document.body.contains(form)) return;
-        $("#ordner-status").textContent = ordnerText(o);
+        statusText($("#ordner-status"), ordnerText(o));
         if (!o) return;
         if (!form.wurzel.value) form.wurzel.value = o.wurzel || "";
         form.wurzel.placeholder = o.vorschlag || form.wurzel.placeholder;
@@ -262,15 +263,15 @@ const BEREICHE = {
     },
   },
   daten: {
-    icon: "💾", titel: "Datensicherung & Export", gruppe: "Sicherung & Ablage",
+    icon: ic("hard-drive"), titel: "Datensicherung & Export", gruppe: "Sicherung & Ablage",
     kurz: () => "Sicherung als Datei, Stunden & Material für Excel",
     html: () => `
       <div class="karte form">
         <p class="leise klein">Der Server zu Hause legt jeden Tag automatisch eine Sicherung an. Zusätzlich kannst du hier alles als Datei speichern.</p>
         <div class="knopfreihe">
-          <button class="btn" id="export">⬇ Sicherung speichern</button>
-          <label class="btn">⬆ Sicherung einspielen<input type="file" id="import" accept=".json,application/json" hidden></label>
-          <button class="btn" id="csv">⬇ Stunden &amp; Material als CSV (Excel)</button>
+          <button class="btn" id="export">${ic("download")} Sicherung speichern</button>
+          <label class="btn">${ic("upload")} Sicherung einspielen<input type="file" id="import" accept=".json,application/json" hidden></label>
+          <button class="btn" id="csv">${ic("download")} Stunden &amp; Material als CSV (Excel)</button>
         </div>
       </div>`,
     verknuepfen(neu) {
@@ -291,13 +292,13 @@ const BEREICHE = {
     },
   },
   update: {
-    icon: "⬇️", titel: "Update", gruppe: "App",
+    icon: ic("download"), titel: "Update", gruppe: "App",
     kurz: async () => updateText(await update.status(true)),
     html: () => update.bereichHtml(),
     verknuepfen: () => update.verknuepfen(),
   },
   allgemein: {
-    icon: "👤", titel: "Allgemein", gruppe: "App",
+    icon: ic("user"), titel: "Allgemein", gruppe: "App",
     kurz: () => (store.getMeta("name", "") ? `Name: ${store.getMeta("name", "")}` : "Dein Name als Vorschlag bei den Stunden"),
     html: () => `
       <form class="karte form" id="allg-form">
@@ -337,9 +338,9 @@ export function ansicht(kopf, inhalt, teil) {
     <p class="leise klein mitte">Geräte-ID ${esc(store.getMeta("deviceId").slice(0, 8))} · ${store.alles().filter((r) => !r.deleted).length} Einträge</p>`;
   // Status je Bereich nachladen (Server-Abfragen laufen parallel)
   for (const [k, b] of Object.entries(BEREICHE)) {
-    Promise.resolve(b.kurz()).then((t) => { const el = $(`[data-kurz="${k}"]`); if (el && t) el.textContent = t; }).catch(() => {});
+    Promise.resolve(b.kurz()).then((t) => { const el = $(`[data-kurz="${k}"]`); if (t) statusText(el, t); }).catch(() => {});
   }
-  sync.beiStatus((s) => { const el = $('[data-kurz="sync"]'); if (el) el.textContent = syncText(s); })();
+  sync.beiStatus((s) => { statusText($('[data-kurz="sync"]'), syncText(s)); })();
 }
 
 function csvExport() {

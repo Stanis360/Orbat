@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 // E-Mails über den Server (dein Gmail) senden: Angebot an Kunden, Bestellung an Lieferanten
 import * as sync from "./sync.js";
 import { $, esc, dialog } from "./ui.js";
@@ -31,7 +32,7 @@ export function mailDialog({ titel = "E-Mail senden", an = "", betreff = "", tex
         <p class="dlg-info" data-info></p>
         <div class="dlg-knoepfe"><span class="platz"></span>
           <button type="button" class="btn" data-abbrechen>Abbrechen</button>
-          <button type="submit" class="btn primaer">📤 Senden</button>
+          <button type="submit" class="btn primaer">${ic("send")} Senden</button>
         </div>
       </form>`;
     const form = $("form", dialog);
@@ -45,13 +46,13 @@ export function mailDialog({ titel = "E-Mail senden", an = "", betreff = "", tex
       knopf.disabled = true; knopf.textContent = "Sende …";
       $("[data-info]", form).textContent = "";
       try {
-        if (vorSenden && (await vorSenden(form)) === false) { knopf.disabled = false; knopf.textContent = "📤 Senden"; return; }
+        if (vorSenden && (await vorSenden(form)) === false) { knopf.disabled = false; knopf.innerHTML = ic("send") + " Senden"; return; }
         const dateiIds = [...form.querySelectorAll("[name=anh]:checked")].map((c) => anhaenge[c.value].id);
         await anfrage("/api/mail/senden", { an: form.an.value, betreff: form.betreff.value, text: form.text.value, dateiIds });
         ende(true);
       } catch (err) {
-        $("[data-info]", form).textContent = "⚠ " + nichtErreichbar(err);
-        knopf.disabled = false; knopf.textContent = "📤 Senden";
+        $("[data-info]", form).textContent = nichtErreichbar(err);
+        knopf.disabled = false; knopf.innerHTML = ic("send") + " Senden";
       }
     };
     beiStart?.(form);

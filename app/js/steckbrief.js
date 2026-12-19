@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 // Steckbrief einer Baustelle: was wurde verlegt (Fliese mit Charge/Kaliber, Fuge, Silikon, Kleber …)
 // und was liegt noch beim Kunden – für Reparaturen und Nachbestellungen, auch Jahre später.
 import * as store from "./store.js";
@@ -62,8 +63,8 @@ const zeile = (e) => {
   const ch = [...e.chargen], ka = [...e.kaliber];
   const teile = [[...e.mengen].map(([einh, mg]) => `${fmt(mg, 3)} ${einh}`.trim()).join(" + "), ch.length && `Charge ${ch.join(", ")}`, ka.length && `Kal. ${ka.join(", ")}`, e.artnr && `Nr. ${e.artnr}`, e.lieferant].filter(Boolean);
   return `<div class="sb-eintrag"><b>${esc(e.name)}</b><small class="leise">${esc(teile.join(" · "))}</small>
-    ${ch.length > 1 ? `<small class="sb-warn">⚠ ${ch.length} verschiedene Chargen – Farbton kann abweichen, nicht gemischt verlegen</small>` : ""}
-    ${ka.length > 1 ? `<small class="sb-warn">⚠ ${ka.length} verschiedene Kaliber – Fliesen sind nicht ganz gleich groß</small>` : ""}</div>`;
+    ${ch.length > 1 ? `<small class="sb-warn">${ic("triangle-alert")} ${ch.length} verschiedene Chargen – Farbton kann abweichen, nicht gemischt verlegen</small>` : ""}
+    ${ka.length > 1 ? `<small class="sb-warn">${ic("triangle-alert")} ${ka.length} verschiedene Kaliber – Fliesen sind nicht ganz gleich groß</small>` : ""}</div>`;
 };
 
 export function steckbriefKarte(b) {
@@ -71,7 +72,7 @@ export function steckbriefKarte(b) {
   const fliesenOhneCharge = gr.filter((g) => g.k === "fliesen" || g.k === "sockel").flatMap((g) => g.eintraege).filter((e) => !e.chargen.size).length;
   const leer = !gr.length && !b.reste && !b.steckbriefNotiz;
   return `<div class="karte steckbrief" id="steckbrief">
-    <div class="zeile"><b>🗂 Steckbrief</b><button class="btn klein-btn" id="steckbrief-bearbeiten">✎ Ergänzen</button></div>
+    <div class="zeile"><b>Steckbrief</b><button class="btn klein-btn" id="steckbrief-bearbeiten">${ic("pencil")} Ergänzen</button></div>
     <p class="leise klein">Was hier verlegt wurde – für Reparaturen und Nachbestellungen. Die Suche auf der Startseite findet es auch Jahre später (z.B. Fliese, Charge, Fugenfarbe).</p>
     ${leer ? `<p class="leise klein">Noch leer. Fliesen, Fuge, Silikon und Kleber kommen von selbst aus dem Material; Charge und Kaliber liest die KI vom Lieferschein.</p>` : ""}
     ${gr.map((g) => `<div class="sb-gruppe"><span class="sb-titel">${g.name}</span><div>
@@ -80,7 +81,7 @@ export function steckbriefKarte(b) {
     </div></div>`).join("")}
     ${b.reste ? `<div class="sb-gruppe"><span class="sb-titel">Reste beim Kunden</span><div><div class="sb-eintrag">${esc(b.reste)}</div></div></div>` : ""}
     ${b.steckbriefNotiz ? `<div class="sb-gruppe"><span class="sb-titel">Notiz</span><div><div class="sb-eintrag sb-notiz">${esc(b.steckbriefNotiz)}</div></div></div>` : ""}
-    ${fliesenOhneCharge ? `<p class="leise klein">💡 Bei ${fliesenOhneCharge === 1 ? "einer Fliese" : fliesenOhneCharge + " Fliesen"} fehlt noch die Charge – steht auf dem Karton oder dem Lieferschein („✎ Ergänzen“).</p>` : ""}
+    ${fliesenOhneCharge ? `<p class="leise klein">${ic("lightbulb")} Bei ${fliesenOhneCharge === 1 ? "einer Fliese" : fliesenOhneCharge + " Fliesen"} fehlt noch die Charge – steht auf dem Karton oder dem Lieferschein („${ic("pencil")} Ergänzen“).</p>` : ""}
   </div>`;
 }
 

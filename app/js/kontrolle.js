@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 // Kontrolle beim Angebot (und bei Rechnung/Aufstellung): Preise gegen die Belege der Lieferanten,
 // Fliesenmenge gegen die Maße. Nur zum Prüfen – kommt nicht aufs Dokument.
 import * as store from "./store.js";
@@ -155,11 +156,11 @@ export function kontrolleKarte(b) {
         ${p.vk != null ? zahlTeil("Kunde", p.vk, abw && abw.stufe === "warn" ? "falsch" : "kunde") : `<span class="falsch"><small>Kunde</small> –</span>`}
         ${p.auf != null ? `<span class="${p.auf < 0 ? "falsch" : ""}"><small>Aufschlag</small> ${p.auf > 0 ? "+" : ""}${p.auf} %</span>` : ""}
       </div>
-      ${p.hin.map((h) => `<div class="k-hin ${h.stufe}">${h.stufe === "warn" ? "⚠" : "ℹ"} ${esc(h.text)}${h.vorschlag ? ` <button class="btn klein-btn" data-uebernehmen="${p.m.id}" data-vk="${h.vorschlag.vk}" data-q="${h.vorschlag.q}">Kunde ${pf(h.vorschlag.vk)} übernehmen</button>` : ""}</div>`).join("")}
+      ${p.hin.map((h) => `<div class="k-hin ${h.stufe}">${h.stufe === "warn" ? ic("triangle-alert") : ic("info")} ${esc(h.text)}${h.vorschlag ? ` <button class="btn klein-btn" data-uebernehmen="${p.m.id}" data-vk="${h.vorschlag.vk}" data-q="${h.vorschlag.q}">Kunde ${pf(h.vorschlag.vk)} übernehmen</button>` : ""}</div>`).join("")}
     </div>`;
   };
   const flZeile = (z) => `<div class="k-zeile ${z.stufe === "warn" ? "auffaellig" : ""}">
-      <div class="zeile"><b>${esc(z.name)}</b><span class="k-hin ${z.stufe}">${z.stufe === "warn" ? "⚠" : z.stufe === "gut" ? "✓" : "ℹ"} ${esc(z.text)}</span></div>
+      <div class="zeile"><b>${esc(z.name)}</b><span class="k-hin ${z.stufe}">${z.stufe === "warn" ? ic("triangle-alert") : z.stufe === "gut" ? ic("check") : ic("info")} ${esc(z.text)}</span></div>
       <div class="k-preise">${z.gemessen ? `<span><small>gemessen</small> ${fmt(z.gemessen)} m²</span>` : ""}${z.fliesen ? `<span><small>Fliesen</small> ${fmt(z.fliesen)} m²</span>` : ""}</div>
       ${z.teile ? `<small class="leise">Maße: ${esc(z.teile)}</small>` : ""}
       ${z.namen.length ? `<small class="leise">Material: ${z.namen.map(esc).join(", ")}</small>` : ""}
@@ -167,7 +168,7 @@ export function kontrolleKarte(b) {
     </div>`;
   const auf = k.ek ? prozent(k.ek, k.vk) : null, aufN = k.ek ? prozent(k.ek, k.vkN) : null;
   return `<details class="karte kontrolle nicht-drucken" id="kontrolle" ${k.warn || store.getMeta("kontrolleOffen", false) ? "open" : ""}>
-    <summary><b>🔍 Kontrolle: Preise und Mengen</b>
+    <summary><b>Kontrolle: Preise und Mengen</b>
       <small class="leise">${k.warn ? `<span class="k-warn">${k.warn} auffällig</span>` : "✓ alles stimmig"}${auf != null ? ` · Material-Aufschlag ${auf > 0 ? "+" : ""}${auf} %` : ""} – kommt nicht aufs Dokument</small>
     </summary>
     ${k.fl.length ? `<h4>Fliesen gegen Maße</h4>${k.fl.map(flZeile).join("")}` : ""}

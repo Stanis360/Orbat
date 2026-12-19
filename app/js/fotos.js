@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 // Fotos: verkleinern, speichern, anzeigen
 import * as store from "./store.js";
 
@@ -70,10 +71,10 @@ export function betrachter(liste, start, { name, beiNotiz, beiLoeschen, beiSchli
   el.className = "betrachter";
   el.innerHTML = `
     <div class="bt-kopf">
-      <button class="bt-knopf" data-zu aria-label="Schließen">✕</button>
+      <button class="bt-knopf" data-zu aria-label="Schließen">${ic("x")}</button>
       <span class="bt-info"></span>
-      <button class="bt-knopf" data-laden aria-label="Herunterladen">⬇</button>
-      <button class="bt-knopf" data-weg aria-label="Löschen">🗑</button>
+      <button class="bt-knopf" data-laden aria-label="Herunterladen">${ic("download")}</button>
+      <button class="bt-knopf" data-weg aria-label="Löschen">${ic("trash-2")}</button>
     </div>
     <div class="bt-bild"><img alt=""><span class="bt-hinweis" hidden>Vorschau – Foto in voller Größe kommt beim nächsten Sync</span></div>
     <button class="bt-pfeil links" data-zurueck aria-label="Vorheriges">‹</button>

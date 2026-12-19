@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 // Preisliste (Materialien + Stundensätze), Material auf Baustellen, Bestellstatus, Bestellliste
 import * as store from "./store.js";
 import { $, esc, zahl, fmt, euro, heute, datum, nachDatum, formular, herunterladen, dialog } from "./ui.js";
@@ -81,12 +82,12 @@ export function tabMaterial(b, ziel) {
     <div class="karte summe">
       <div class="zeile"><b>Kundenpreis gesamt</b><b>${euro(s.matVk)}</b></div>
       <div class="zeile leise klein"><span>Einkauf ${euro(s.matEk)}</span><span>${s.matEk && s.matVk ? `Aufschlag ${euro(s.matVk - s.matEk)}` : ""}</span></div>
-      ${ohneVk ? `<div class="leise klein">${ohneVk} Position(en) ohne Kundenpreis zählen nicht zur Summe</div>` : ""}
+      ${ohneVk ? `<div class="leise klein">${ohneVk} ${ohneVk === 1 ? "Position" : "Positionen"} ohne Kundenpreis zählen nicht zur Summe</div>` : ""}
     </div>
     <div class="aktionen">
-      <button class="btn primaer" id="auswahl">📋 Aus Preisliste</button>
+      <button class="btn primaer" id="auswahl">${ic("clipboard-list")} Aus Preisliste</button>
       <button class="btn" id="frei">＋ Freie Eingabe</button>
-      <button class="btn breit" id="ki-angebot" title="Foto oder PDF von Lieferschein, Rechnung oder Angebot des Lieferanten einlesen (KI)">📄 Lieferschein / Angebot einlesen</button>
+      <button class="btn breit" id="ki-angebot" title="Foto oder PDF von Lieferschein, Rechnung oder Angebot des Lieferanten einlesen (KI)">${ic("file-text")} Lieferschein / Angebot einlesen</button>
     </div>
     ${belegeKarte(b)}
     <div class="filter">
@@ -160,7 +161,7 @@ export async function materialBearbeiten(b, m) {
   const info = (form) => {
     const mg = zahl(form.menge.value) || 0, ek = zahl(form.preis.value), vk = zahl(form.vk.value);
     const r = form.retour ? zahl(form.retour.value) || 0 : 0;
-    form.info.textContent = r > mg ? `⚠ Retour (${fmt(r, 3)}) ist mehr als die Menge (${fmt(mg, 3)})`
+    form.info.textContent = r > mg ? `Retour (${fmt(r, 3)}) ist mehr als die Menge (${fmt(mg, 3)})`
       : [r ? `↩ ${fmt(r, 3)} ${form.einheit.value} zurück, ${fmt(mg - r, 3)} bleiben` : "", vk != null ? `Kunde: ${euro((mg - r) * vk)}` : "Kein Kundenpreis", ek != null ? `Einkauf: ${euro((mg - r) * ek)}` : "",
         r && ek != null ? `Gutschrift ca. ${euro(r * ek)}` : ""].filter(Boolean).join(" · ");
     if (form.inListe) form.inListe.closest("label").hidden = !!artikelNachName(form.bezeichnung.value);
@@ -309,7 +310,7 @@ function auswahlDialog(b) {
   dialog.innerHTML = `
     <form method="dialog" class="dlg auswahl">
       <h3>Aus Preisliste wählen</h3>
-      <input type="search" class="suche" placeholder="Suchen …" autocomplete="off">
+      <input type="search" class="suche" placeholder="Suchen" autocomplete="off">
       <div class="auswahl-liste"></div>
       <div class="felder">
         <label class="feld halb"><span>Status</span><select name="status">${Object.entries(MSTATUS).map(([k, l]) => `<option value="${k}" ${k === "vorhanden" ? "selected" : ""}>${l}</option>`).join("")}</select></label>
@@ -402,11 +403,11 @@ export function ansichtBestellen(kopf, inhalt) {
   const zu = gruppe("zu_bestellen"), be = gruppe("bestellt");
   inhalt.innerHTML = `
     ${zu.length ? `<div class="aktionen">
-      <button class="btn primaer" id="bestellen-mail">📧 Bestellung per E-Mail</button>
-      <button class="btn" id="teilen">📤 Liste teilen</button>
+      <button class="btn primaer" id="bestellen-mail">${ic("mail")} Bestellung per E-Mail</button>
+      <button class="btn" id="teilen">${ic("send")} Liste teilen</button>
     </div>` : ""}
     <h2>Zu bestellen (${zu.length})</h2>
-    <div class="liste">${zu.map((m) => materialZeile(m, true)).join("") || `<div class="leer klein">Nichts zu bestellen. 👍</div>`}</div>
+    <div class="liste">${zu.map((m) => materialZeile(m, true)).join("") || `<div class="leer klein">Nichts zu bestellen.</div>`}</div>
     <h2>Bestellt – warte auf Lieferung (${be.length})</h2>
     <div class="liste">${be.map((m) => materialZeile(m, true).replace("</b>", `</b>${m.bestelltAm ? ` <small class="leise">seit ${new Date(m.bestelltAm + "T12:00").toLocaleDateString("de-DE")}</small>` : ""}`)).join("") || `<div class="leer klein">Keine offenen Bestellungen.</div>`}</div>
     <p class="leise klein mitte">Den Status antippen schaltet weiter: Zu bestellen → Bestellt → Vorhanden.</p>
@@ -471,12 +472,12 @@ function tabArtikel(ziel) {
     </button>`;
   };
   ziel.innerHTML = `
-    <button class="btn primaer voll" id="vorlage" hidden>📦 Vorbereitete Preisliste übernehmen</button>
+    <button class="btn primaer voll" id="vorlage" hidden>${ic("package")} Vorbereitete Preisliste übernehmen</button>
     <div class="suchzeile"><input id="art-suche" type="search" placeholder="Suchen: Name, Kategorie, Lieferant, Nr. …" value="${esc(sessionStorage.getItem("artSuche") || "")}"></div>
     <div class="werkzeuge">
       <span class="leise klein">${alle.length} Einträge${suche ? ` · ${liste.length} gefunden` : ""}</span>
-      <button class="btn klein-btn" id="einfuegen">📥 Liste einfügen</button>
-      <button class="btn klein-btn" id="csv" ${alle.length ? "" : "disabled"}>⬇ Excel</button>
+      <button class="btn klein-btn" id="einfuegen">${ic("inbox")} Liste einfügen</button>
+      <button class="btn klein-btn" id="csv" ${alle.length ? "" : "disabled"}>${ic("download")} Excel</button>
     </div>
     <div class="liste">${[...gruppen].map(([k, eintraege]) => `
       <details class="karte gruppe" data-gruppe="${esc(k)}" ${suche || offen.has(k) || gruppen.size === 1 ? "open" : ""}>
@@ -576,7 +577,7 @@ async function vorlageAnbieten() {
   if (!offen.length || !document.body.contains(knopf)) return;
   const neu = offen.filter((a) => !artikelNachName(a.name)).length;
   knopf.hidden = false;
-  knopf.textContent = `📦 Vorbereitete Preisliste übernehmen (${[neu && neu + " neu", offen.length - neu && offen.length - neu + " geändert"].filter(Boolean).join(", ")})`;
+  knopf.innerHTML = `${ic("package")} Vorbereitete Preisliste übernehmen (${[neu && neu + " neu", offen.length - neu && offen.length - neu + " geändert"].filter(Boolean).join(", ")})`;
   knopf.onclick = async () => {
     if (!confirm(`${offen.length} Einträge in die Preisliste übernehmen?${offen.length - neu ? " Bei vorhandenen werden die Preise aktualisiert." : ""}`)) return;
     knopf.disabled = true;

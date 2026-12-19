@@ -2,6 +2,13 @@
 export const $ = (s, w = document) => w.querySelector(s);
 
 // ---------- Hilfen ----------
+// Statuszeile: führendes 🟢/🟠/⚪/🔵 im Text wird zu einem kleinen Farbpunkt
+const PUNKT = { "🟢": "gruen", "🟠": "orange", "⚪": "grau", "🔵": "blau" };
+export function statusText(el, text) {
+  if (!el) return;
+  const m = /^(🟢|🟠|⚪|🔵)\s*/u.exec(text || "");
+  el.innerHTML = m ? `<span class="status-punkt ${PUNKT[m[1]]}"></span>${esc(text.slice(m[0].length))}` : esc(text);
+}
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 export const zahl = (v) => { const n = parseFloat(String(v ?? "").replace(",", ".")); return isFinite(n) ? n : null; };
 export const fmt = (n, st = 2) => (n ?? 0).toLocaleString("de-DE", { minimumFractionDigits: 0, maximumFractionDigits: st });

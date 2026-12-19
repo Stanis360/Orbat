@@ -1,3 +1,4 @@
+import { ic } from "./icons.js";
 // Werkvertrag für eine Baustelle – Text wie die Vorlage der Firma (Werkvertrag vorlage.odt):
 // Seite 1 der Vertrag, Seite 2 die Erklärung des Auftraggebers zum MwSt.-Satz (eine Zeile angekreuzt),
 // danach Haftung und Datenschutz. Drucken oder als PDF in der Baustelle ablegen (→ Kundenordner/Dokumente).
@@ -130,8 +131,8 @@ export function ansicht(kopf, inhalt, id) {
   inhalt.innerHTML = `
     <div class="nicht-drucken dok-steuerung">
       <div class="dok-aktionen wv-aktionen">
-        <button class="btn primaer" id="drucken">🖨 Drucken</button>
-        <button class="btn" id="pdf-ablegen" title="Als PDF in der Baustelle und im Kundenordner ablegen, ohne zu drucken">📁 PDF ablegen</button>
+        <button class="btn primaer" id="drucken">${ic("printer")} Drucken</button>
+        <button class="btn" id="pdf-ablegen" title="Als PDF in der Baustelle und im Kundenordner ablegen, ohne zu drucken">${ic("folder")} PDF ablegen</button>
       </div>
       <p class="leise klein" id="pdf-meldung">${pdfMeldung && pdfMeldung.id === id && Date.now() - pdfMeldung.zeit < 3 * 60000 ? esc(pdfMeldung.text) : "Beim Drucken wird automatisch ein PDF in der Baustelle abgelegt (Kundenordner → Dokumente)."}</p>
       ${!f.name ? `<p class="warnbox">Deine Firmendaten fehlen noch (Name, Adresse, Steuernummer, MwSt.-Nr.). <a class="link" href="#/einstellungen/firma">Jetzt eintragen</a></p>` : ""}
@@ -149,7 +150,7 @@ export function ansicht(kopf, inhalt, id) {
           <label class="feld"><span>Sonstige Vereinbarungen</span><textarea name="wvSonstiges" rows="2">${esc(b.wvSonstiges || "")}</textarea></label>
           ${b.projekt ? `<label class="feld check"><input type="checkbox" name="wvProjekt" ${b.wvProjekt ? "checked" : ""}><span>Bauvorhaben (Projekttitel) in den Vertrag schreiben</span></label>` : ""}
         </div>
-        <div class="knopfreihe"><button class="btn klein-btn" type="button" data-kunde>✎ Kundendaten</button></div>
+        <div class="knopfreihe"><button class="btn klein-btn" type="button" data-kunde>${ic("pencil")} Kundendaten</button></div>
       </form>
     </div>
     <div class="dok-rahmen">${dokumentHtml(b, f)}</div>`;
@@ -184,7 +185,7 @@ export function ansicht(kopf, inhalt, id) {
       melden(`✓ „${j.name}“ in der Baustelle abgelegt (Anhänge und Kundenordner).`);
       sync.bald();
     } catch (e) {
-      melden("⚠ PDF nicht abgelegt: " + (e.message === "Failed to fetch" || e.name === "AbortError" ? "der Server zu Hause ist gerade nicht erreichbar." : e.message));
+      melden("PDF nicht abgelegt: " + (e.message === "Failed to fetch" || e.name === "AbortError" ? "der Server zu Hause ist gerade nicht erreichbar." : e.message));
     }
   };
   $("#pdf-ablegen").onclick = ablegen;
