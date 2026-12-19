@@ -18,7 +18,7 @@ const STANDARD_ZWEIG = "main";
 const PRUEF_ABSTAND = 6 * 60 * 60 * 1000; // alle 6 Stunden im Hintergrund nachsehen
 const SICHERUNGEN_BEHALTEN = 3;
 // Diese Ordner im Programmordner werden nie angefasst
-const NIE = new Set(["daten", "node_modules", ".git"]);
+const NIE = new Set(["daten", "node_modules", ".git", ".claude"]); // .claude: Claude-Skills, gehören nicht auf den PC
 const START = Date.now(); // daran erkennt die App, dass der Server neu gestartet ist
 
 let wurzel, datenOrdner, konfigDatei, vorBeenden;
