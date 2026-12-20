@@ -470,8 +470,9 @@ export function firmaFormular() {
       <label class="feld"><span>Firmenname</span><input name="name" value="${esc(f.name || "")}" placeholder="z.B. Muster KG des Max Muster & Co."></label>
       <label class="feld"><span>Adresse (je eine Zeile)</span><textarea name="adresse" rows="2">${esc(f.adresse || "")}</textarea></label>
       <div class="felder">
-        <label class="feld halb"><span>Steuernummer</span><input name="steuernr" value="${esc(f.steuernr || "")}"></label>
+        <label class="feld halb"><span>Steuernummer der Firma (bei KG/GmbH meist = MwSt.-Nr.)</span><input name="steuernr" value="${esc(f.steuernr || "")}"></label>
         <label class="feld halb"><span>USt.-ID</span><input name="ustid" value="${esc(f.ustid || "")}"></label>
+        <label class="feld halb"><span>Vertreten durch (für den Werkvertrag)</span><input name="vertreter" value="${esc(f.vertreter || "")}" placeholder="z.B. Lechner Thomas"></label>
         <label class="feld halb"><span>Telefon / E-Mail (optional)</span><input name="kontakt" value="${esc(f.kontakt || "")}"></label>
         <label class="feld halb"><span>Zahlungsart</span><input name="zahlungsart" value="${esc(f.zahlungsart || "Überweisung Sofort")}"></label>
         <label class="feld"><span>Bank</span><input name="bank" value="${esc(f.bank || "")}"></label>
