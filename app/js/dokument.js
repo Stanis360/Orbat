@@ -9,6 +9,7 @@ import { belegeKarte, belegeVerknuepfen } from "./belege.js";
 import { kontrolleKarte, kontrolleVerknuepfen } from "./kontrolle.js";
 import { insAngebot } from "./aufmass.js";
 import * as altangebot from "./altangebot.js";
+import * as konzession from "./konzession.js";
 import { $, esc, zahl, fmt, datum, heute, formular } from "./ui.js";
 
 export const ARTEN = { angebot: "Angebot", rechnung: "Rechnung", aufstellung: "Aufstellung" };
@@ -196,6 +197,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
         <button class="btn" id="mail-senden" title="Als PDF per E-Mail an den Kunden senden">${ic("mail")} Senden</button>
       </div>
       ${istAngebot && !store.von("material", id).length ? `<button class="btn breit dok-masse" id="alt-rein" title="Ein altes Angebot (PDF) zu dieser Baustelle einlesen – die Positionen kommen hier herein">${ic("file-text")} Altes Angebot (PDF) einlesen</button>` : ""}
+      ${!b.kundeSteuernr ? `<button class="btn breit dok-masse" id="konzession-rein" title="Foto oder PDF der Baukonzession – Name, Steuernummer, Wohnadresse, Baugenehmigung und Bauparzelle werden eingetragen">${ic("camera")} Baukonzession einlesen – Kundendaten eintragen</button>` : ""}
       ${store.von("mass", id).length ? `<button class="btn breit dok-masse" id="masse-rein" title="Mengen aus den Maßen der Baustelle als Positionen übernehmen">${ic("ruler")} Mengen aus den Maßen übernehmen</button>` : ""}
       <p class="leise klein" id="pdf-meldung">${pdfMeldung && pdfMeldung.id === id && pdfMeldung.art === art && Date.now() - pdfMeldung.zeit < 3 * 60000 ? esc(pdfMeldung.text) : "Beim Drucken wird automatisch ein PDF in der Baustelle abgelegt."}</p>
       ${firmaFehlt ? `<p class="warnbox">Deine Firmendaten fehlen noch (Name, Adresse, Steuernummer, Bank). <a class="link" href="#/einstellungen/firma">Jetzt eintragen</a></p>` : ""}
@@ -218,7 +220,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
           <label class="feld check"><input type="checkbox" name="aufteilen" ${aufteilen ? "checked" : ""}><span>In Material und Arbeit aufteilen (mit Zwischensummen)</span></label>
         </div>
         </form>
-        <div class="knopfreihe"><button class="btn klein-btn" type="button" id="kunde">${ic("pencil")} Kundendaten &amp; Baustelle</button></div>
+        <div class="knopfreihe"><button class="btn klein-btn" type="button" id="kunde">${ic("pencil")} Kundendaten &amp; Baustelle</button><button class="btn klein-btn" type="button" id="konzession-einlesen" title="Foto oder PDF der Baukonzession – Kundendaten werden automatisch eingetragen">${ic("camera")} Baukonzession einlesen</button></div>
       </details>
       ${akontoKarte}
       ${art !== "angebot" ? `<div class="karte superbill">
@@ -361,6 +363,9 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   $("#sb-daten")?.addEventListener("click", (e) => { e.preventDefault(); $("#kunde").click(); });
   $("#kunde-fehlt")?.addEventListener("click", (e) => { e.preventDefault(); $("#kunde").click(); });
   $("#kunde").onclick = () => kundeBearbeiten(store.get(id)).then(() => ansicht(kopf, inhalt, id, art));
+  const konzEinlesen = () => konzession.einlesen({ baustelleId: id, fertig: () => ansicht(kopf, inhalt, id, art) });
+  $("#konzession-einlesen")?.addEventListener("click", konzEinlesen);
+  $("#konzession-rein")?.addEventListener("click", konzEinlesen);
   // Nummer und Datum beim ersten Drucken/Ablegen festhalten und den Zähler weiterzählen
   // Dazu den Betrag merken (für die Übersicht „Was ist offen?“), immer netto
   const festhalten = async () => {
