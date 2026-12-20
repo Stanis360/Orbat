@@ -28,7 +28,8 @@ function passendeBaustelle(bh, baustellen) {
 }
 
 // =====================================================================
-export async function einlesen({ fertig } = {}) {
+// baustelleId: aus einer Baustelle heraus (z.B. beim Angebot) – dann kommen die Daten in diese Baustelle
+export async function einlesen({ fertig, baustelleId } = {}) {
   if (!(await bereitOderErklaeren())) return;
   const dateien = await dateienWaehlen("image/*,application/pdf");
   if (!dateien.length) return;
@@ -53,15 +54,23 @@ export async function einlesen({ fertig } = {}) {
     return;
   }
   const alleSeiten = [ablage, ...seiten].filter((s) => s.datei);
-  const ids = await vorschau(erg, alleSeiten);
-  if (ids?.length) ergebnis(ids, fertig);
+  const ids = await vorschau(erg, alleSeiten, baustelleId);
+  if (!ids?.length) return;
+  if (baustelleId && ids.length === 1 && ids[0] === baustelleId) { fertig?.(ids); return; }
+  ergebnis(ids, fertig);
 }
 
 // ---------- Vorschau zum Prüfen ----------
-function vorschau(erg, alleSeiten) {
+function vorschau(erg, alleSeiten, baustelleId) {
   return new Promise((fertigMit) => {
     const baustellen = store.liste("baustelle").sort((x, y) => x.name.localeCompare(y.name, "de"));
     const bh = erg.bauherren.map((x) => ({ ...x, steuernummer: steuernummerSauber(x.steuernummer), treffer: passendeBaustelle(x, baustellen) }));
+    // Aus einer Baustelle heraus: passt kein Bauherr zu ihr, kommt der erste hinein
+    const ziel = baustelleId && store.get(baustelleId);
+    if (ziel && !bh.some((x) => x.treffer?.id === ziel.id)) {
+      const frei = bh.find((x) => !x.treffer) || bh[0];
+      frei.treffer = ziel;
+    }
     const adresseStart = erg.objekt_adresse || "";
     const kat = erg.mwst_kategorie && MWST.some((m) => m.k === erg.mwst_kategorie) ? erg.mwst_kategorie : "";
     const cfHinweis = (cf) => {
@@ -73,7 +82,7 @@ function vorschau(erg, alleSeiten) {
     dialog.innerHTML = `
       <form method="dialog" class="dlg altangebot konzession">
         <h3>Baukonzession übernehmen</h3>
-        <p class="leise klein">Für jeden angehakten Bauherrn wird eine eigene Baustelle angelegt. Bitte kurz prüfen – alles lässt sich ändern.</p>
+        <p class="leise klein">${ziel ? `Die Kundendaten kommen in die Baustelle „${esc(ziel.name)}“ (nur leere Felder werden ausgefüllt). Weitere Bauherren bekommen auf Wunsch eine eigene Baustelle.` : "Für jeden angehakten Bauherrn wird eine eigene Baustelle angelegt."} Bitte kurz prüfen – alles lässt sich ändern.</p>
         ${erg.hinweise ? `<p class="hinweisbox klein">${esc(erg.hinweise)}</p>` : ""}
         <div class="felder">
           <label class="feld"><span>Bauvorhaben (Projekttitel)</span><textarea name="projekt" rows="3">${esc(erg.projekt || "")}</textarea></label>
@@ -87,8 +96,8 @@ function vorschau(erg, alleSeiten) {
         </div>
         <h4>Bauherren (${bh.length})</h4>
         <div class="am-liste">${bh.map((x, i) => `
-          <div class="am-pos" data-i="${i}">
-            <div class="am-kopf"><input type="checkbox" name="an" checked aria-label="übernehmen"><input name="kunde" value="${esc(x.name)}" aria-label="Name"></div>
+          <div class="am-pos ${ziel && x.treffer?.id !== ziel.id ? "aus" : ""}" data-i="${i}">
+            <div class="am-kopf"><input type="checkbox" name="an" ${!ziel || x.treffer?.id === ziel.id ? "checked" : ""} aria-label="übernehmen"><input name="kunde" value="${esc(x.name)}" aria-label="Name"></div>
             ${x.anteil || x.geburtsdatum ? `<small class="leise">${esc([x.anteil, x.geburtsdatum && `geb. ${x.geburtsdatum}${x.geburtsort ? " in " + x.geburtsort : ""}`].filter(Boolean).join(" · "))}</small>` : ""}
             <div class="felder">
               <label class="feld halb"><span>Steuernummer</span><input name="steuernr" value="${esc(x.steuernummer)}" autocapitalize="characters">${cfHinweis(x.steuernummer)}</label>
