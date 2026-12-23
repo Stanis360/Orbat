@@ -494,6 +494,19 @@ body.vollbild { overflow: hidden; overscroll-behavior: none; }
 .sb-text { flex: 1; font: inherit; color: var(--text); resize: vertical; background: var(--karte); border: 1px solid var(--linie); border-radius: 8px; padding: 8px 10px; font-size: 14px; }
 .sb-betraege { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin-bottom: 6px; font-size: 14px; }
 .dok-fusstext { margin: 10px 0 0; font-size: 11px; }
+/* Seitenumbruch (seitenAnpassen in dokument.js): knapp zu lang → enger, Schrift bleibt gleich */
+.dok.eng .dok-firma { margin-bottom: 10px; }
+.dok.eng .dok-raster .zelle.hoch { min-height: 46px; }
+.dok.eng .dok-pos th { padding: 4px 5px; }
+.dok.eng .dok-pos td { padding-top: 1.5px; padding-bottom: 1.5px; }
+.dok.eng .dok-pos tbody tr:first-child td { padding-top: 5px; }
+.dok.eng .dok-pos tr.dok-block td { padding-top: 7px; }
+.dok.eng .dok-pos tr.dok-zwischen td { padding-bottom: 3px; }
+.dok.eng .dok-fuss { margin-top: 14px; }
+.dok.eng .dok-raster.sechs .zelle { min-height: 36px; }
+/* Unsichtbare Kopie in Druckgröße zum Messen */
+.dok-messen { position: absolute; left: 0; top: 0; width: 180mm; height: 0; overflow: hidden; visibility: hidden; }
+.dok-messen .dok { width: 180mm; margin: 0; padding: 0; font-size: 11.5px; }
 @media (max-width: 600px) { .dok { padding: 16px 10px; font-size: 10.5px; } .dok-raster.vier { grid-template-columns: 1fr 1fr; } }
 
 @media print {
@@ -501,11 +514,14 @@ body.vollbild { overflow: hidden; overscroll-behavior: none; }
   .dok-raster.vier { grid-template-columns: 1fr 1fr 1fr 1fr; }
   .dok-pos thead { display: table-header-group; }
   .dok-pos tr { break-inside: avoid; }
+  .dok-pos tr.umbruch { break-before: page; }
+  .dok.mehrseitig { page: mehrseitig; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .kopf, .nicht-drucken, .fab, .hauptnav { display: none !important; }
   body, main { background: #fff; padding: 0; max-width: none; }
   .bericht { padding: 0; }
   @page { margin: 15mm; }
+  @page mehrseitig { @bottom-right { content: "Seite " counter(page) " von " counter(pages); font: 10px Arial, Helvetica, sans-serif; } }
 }
 
 /* Übersicht „Was ist offen?“ */

@@ -125,6 +125,62 @@ function dokEinpassen() {
 }
 window.addEventListener("resize", dokEinpassen);
 
+// Seitenumbruch für Druck und PDF: Der Summenblock soll nie allein auf der letzten Seite stehen.
+// Knapp zu lang → Abstände enger (.eng), damit alles auf eine Seite passt. Sonst beginnt die letzte
+// Seite mit „Arbeit“ oder nimmt wenigstens die letzten Zeilen mit (.umbruch).
+// Gemessen wird an einer unsichtbaren Kopie in Druckgröße (A4 mit 15 mm Rand); die Klassen
+// stehen im Dokument und gelten so auch für das PDF vom Server.
+const SEITE_HOEHE = ((297 - 30) / 25.4) * 96 - 20; // etwas Reserve, falls der Text am PC anders umbricht
+const MIN_ZEILEN = 5;
+function seitenAnpassen() {
+  const dok = document.querySelector(".dok-rahmen .dok");
+  if (!dok) return;
+  const mess = document.createElement("div");
+  mess.className = "dok-messen";
+  const kopie = dok.cloneNode(true);
+  mess.append(kopie);
+  document.body.append(mess);
+  try {
+    const hoehe = () => kopie.getBoundingClientRect().height;
+    if (hoehe() <= SEITE_HOEHE) return;
+    kopie.classList.add("eng");
+    if (hoehe() <= SEITE_HOEHE) { dok.classList.add("eng"); return; }
+    kopie.classList.remove("eng");
+    dok.classList.add("mehrseitig");
+
+    const oben = kopie.getBoundingClientRect().top;
+    const zeilen = [...kopie.querySelectorAll(".dok-pos tbody tr")].map((tr) => {
+      const r = tr.getBoundingClientRect();
+      return { von: r.top - oben, bis: r.bottom - oben, block: tr.classList.contains("dok-block") };
+    });
+    if (!zeilen.length) return;
+    const n = zeilen.length;
+    const kopfzeile = kopie.querySelector(".dok-pos thead").getBoundingClientRect().height;
+    const fuss = hoehe() - zeilen[n - 1].bis;
+    // Ende von Zeile j (bzw. der Summe), wenn die Seite mit Zeile i beginnt
+    const ende = (i, bis) => (i === 0 ? bis : kopfzeile + bis - zeilen[i].von);
+    // So würde der Browser umbrechen: erste Zeile jeder Seite
+    const seiten = [0];
+    zeilen.forEach((z, j) => { const i = seiten[seiten.length - 1]; if (j > i && ende(i, z.bis) > SEITE_HOEHE) seiten.push(j); });
+    if (ende(seiten[seiten.length - 1], zeilen[n - 1].bis + fuss) > SEITE_HOEHE) seiten.push(n); // Summe allein
+    if (seiten.length < 2) return;
+    const letzte = seiten[seiten.length - 1], davor = seiten[seiten.length - 2];
+
+    let umbruch = null;
+    const block = zeilen.findLastIndex((z) => z.block);
+    if (block > davor && block < letzte
+      && ende(block, zeilen[n - 1].bis + fuss) <= SEITE_HOEHE
+      && ende(davor, zeilen[block - 1].bis) >= SEITE_HOEHE / 2) umbruch = block;
+    else if (n - letzte < MIN_ZEILEN) {
+      umbruch = Math.max(davor + 1, n - MIN_ZEILEN);
+      if (umbruch - 1 > davor && zeilen[umbruch - 1].block) umbruch--; // Überschrift nicht allein zurücklassen
+    }
+    if (umbruch != null && umbruch < n) dok.querySelectorAll(".dok-pos tbody tr")[umbruch].classList.add("umbruch");
+  } finally {
+    mess.remove();
+  }
+}
+
 // ---------- Ansicht ----------
 export function ansicht(kopf, inhalt, id, art = "angebot") {
   const b = store.get(id);
@@ -308,6 +364,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
     </article>
     </div>`;
   dokEinpassen();
+  seitenAnpassen();
   belegeVerknuepfen(inhalt);
   kontrolleVerknuepfen(inhalt, b, () => ansicht(kopf, inhalt, id, art));
   const masseRein = $("#masse-rein");
