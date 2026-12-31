@@ -1,10 +1,12 @@
 import { ic } from "./icons.js";
-// Baukonzession einlesen (Foto oder PDF): Die KI liest Bauvorhaben, Bauparzelle und alle Bauherren
+// Baukonzession einlesen (Foto oder PDF): Claude liest Bauvorhaben, Bauparzelle und alle Bauherren
+// (beim nächsten Durchlauf, siehe ki.js)
 // mit Steuernummer und Wohnadresse. Für jeden Bauherrn entsteht eine eigene Baustelle (eigener
 // Kundenordner). Danach lässt sich für jede Baustelle gleich der Werkvertrag machen.
 import * as store from "./store.js";
 import * as sync from "./sync.js";
-import { bereitOderErklaeren, auswerten, dateienWaehlen, vorbereiten } from "./ki.js";
+import { bereitOderErklaeren, vormerken, dateienWaehlen } from "./ki.js";
+import { dateiOeffnen } from "./belege.js";
 import { MWST, steuernummerOk } from "./werkvertrag.js";
 import { $, esc, dialog } from "./ui.js";
 
@@ -29,35 +31,19 @@ function passendeBaustelle(bh, baustellen) {
 
 // =====================================================================
 // baustelleId: aus einer Baustelle heraus (z.B. beim Angebot) – dann kommen die Daten in diese Baustelle
-export async function einlesen({ fertig, baustelleId } = {}) {
+export async function einlesen({ baustelleId } = {}) {
   if (!(await bereitOderErklaeren())) return;
   const dateien = await dateienWaehlen("image/*,application/pdf");
   if (!dateien.length) return;
-  // Weitere Seiten (mehrere Fotos) schon vorbereiten; die erste macht auswerten()
-  let seiten = [];
-  try {
-    seiten = await Promise.all(dateien.slice(1, 10).map(vorbereiten));
-  } catch (e) {
-    alert("Ein Foto konnte nicht gelesen werden: " + e.message);
-    return;
-  }
-  const ablage = {};
-  const baustellen = store.liste("baustelle");
-  const erg = await auswerten("/api/ki/konzession", dateien[0], {
-    seiten,
-    firma: store.get("firma")?.name || "",
-    baustellen: baustellen.map((b) => ({ id: b.id, name: b.name, kunde: b.kunde || "", adresse: b.adresse || "" })),
-  }, ablage, dateien.length > 1 ? `Baukonzession wird gelesen (${dateien.length} Seiten) …` : "Baukonzession wird gelesen …");
-  if (!erg) return;
-  if (!erg.bauherren?.length) {
-    alert("Auf dem Dokument wurde kein Bauherr gefunden." + (erg.hinweise ? "\n\n" + erg.hinweise : ""));
-    return;
-  }
-  const alleSeiten = [ablage, ...seiten].filter((s) => s.datei);
-  const ids = await vorschau(erg, alleSeiten, baustelleId);
-  if (!ids?.length) return;
-  if (baustelleId && ids.length === 1 && ids[0] === baustelleId) { fertig?.(ids); return; }
-  ergebnis(ids, fertig);
+  if (dateien.length > 10) { alert("Bitte höchstens 10 Seiten auf einmal."); return; }
+  // Mehrere Fotos = Seiten desselben Dokuments
+  await vormerken("konzession", [{ dateien, name: "Baukonzession" + (dateien.length > 1 ? ` (${dateien.length} Seiten)` : ""), baustelleId }]);
+}
+
+// Ausgewerteten Auftrag prüfen; liefert die ids der Baustellen oder null (abgebrochen)
+export async function pruefen(a) {
+  if (!a.daten?.bauherren?.length) { alert("Auf dem Dokument wurde kein Bauherr gefunden." + (a.daten?.hinweise ? "\n\n" + a.daten.hinweise : "")); return null; }
+  return vorschau(a.daten, a.dateien || [], a.baustelleId);
 }
 
 // ---------- Vorschau zum Prüfen ----------
@@ -82,7 +68,7 @@ function vorschau(erg, alleSeiten, baustelleId) {
     dialog.innerHTML = `
       <form method="dialog" class="dlg altangebot konzession">
         <h3>Baukonzession übernehmen</h3>
-        <p class="leise klein">${ziel ? `Die Kundendaten kommen in die Baustelle „${esc(ziel.name)}“ (nur leere Felder werden ausgefüllt). Weitere Bauherren bekommen auf Wunsch eine eigene Baustelle.` : "Für jeden angehakten Bauherrn wird eine eigene Baustelle angelegt."} Bitte kurz prüfen – alles lässt sich ändern.</p>
+        <p class="leise klein">${ziel ? `Die Kundendaten kommen in die Baustelle „${esc(ziel.name)}“ (nur leere Felder werden ausgefüllt). Weitere Bauherren bekommen auf Wunsch eine eigene Baustelle.` : "Für jeden angehakten Bauherrn wird eine eigene Baustelle angelegt."} Bitte kurz prüfen – alles lässt sich ändern. ${alleSeiten.map((_, i) => `<button type="button" class="btn klein-btn" data-seite="${i}">${ic("file-text")} ${alleSeiten.length > 1 ? "Seite " + (i + 1) : "Dokument ansehen"}</button>`).join(" ")}</p>
         ${erg.hinweise ? `<p class="hinweisbox klein">${esc(erg.hinweise)}</p>` : ""}
         <div class="felder">
           <label class="feld"><span>Bauvorhaben (Projekttitel)</span><textarea name="projekt" rows="3">${esc(erg.projekt || "")}</textarea></label>
@@ -134,7 +120,8 @@ function vorschau(erg, alleSeiten, baustelleId) {
     let erledigt = false;
     const ende = (wert) => { if (erledigt) return; erledigt = true; dialog.close(); fertigMit(wert); };
     $("[data-abbrechen]", form).onclick = () => ende(null);
-    // Das „Wird gelesen …“-Fenster meldet sein Schließen erst danach – dann ist dieses hier schon offen
+    form.querySelectorAll("[data-seite]").forEach((el) => (el.onclick = () => dateiOeffnen(alleSeiten[el.dataset.seite], { neuerTab: true })));
+    // Ein vorheriges Fenster meldet sein Schließen evtl. erst danach – dann ist dieses hier schon offen
     dialog.onclose = () => { if (!dialog.open) ende(null); };
 
     let laeuft = false;
@@ -187,7 +174,7 @@ async function konzessionAblegen(ids, seiten) {
         const res = await sync.roh("/api/datei/neu", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            baustelleId: id, art: "konzession", mime: s.mime, datei: s.datei,
+            baustelleId: id, art: "konzession", mime: s.mime, ausDatei: s.id,
             name: `Baukonzession${seiten.length > 1 ? " Seite " + (i + 1) : ""}.${s.mime === "application/pdf" ? "pdf" : "jpg"}`,
           }),
         }, 120000);
@@ -202,9 +189,8 @@ async function konzessionAblegen(ids, seiten) {
 }
 
 // ---------- Fertig: je Baustelle gleich zum Werkvertrag ----------
-function ergebnis(ids, fertig) {
+export function ergebnis(ids) {
   const bs = ids.map((id) => store.get(id)).filter(Boolean);
-  fertig?.(ids); // Liste dahinter gleich auffrischen
   dialog.innerHTML = `
     <div class="dlg">
       <h3>✓ ${bs.length === 1 ? "Baustelle angelegt" : `${bs.length} Baustellen angelegt`}</h3>

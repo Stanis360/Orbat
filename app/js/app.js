@@ -6,7 +6,7 @@ import * as fotos from "./fotos.js";
 import * as preise from "./preise.js";
 import * as dokument from "./dokument.js";
 import * as ki from "./ki.js";
-import { diktieren } from "./diktat.js";
+import { diktieren, pruefen as diktatPruefen } from "./diktat.js";
 import * as aufmass from "./aufmass.js";
 import * as altangebot from "./altangebot.js";
 import * as konzession from "./konzession.js";
@@ -83,6 +83,56 @@ function kopf(t, zurueckZu) {
   document.title = t === "Baustellen" ? "Baustellen" : `${t} – Baustellen`;
 }
 
+// Was für Claude vorgemerkt ist und noch keine feste Baustelle hat (Diktate, alte Angebote, Baukonzessionen)
+const AUFTRAG = { diktat: ["mic", "Diktat"], "eigenes-angebot": ["file-text", "Altes Angebot"], konzession: ["camera", "Baukonzession"] };
+function auftragKarte() {
+  const liste = store.liste("auftrag").sort((x, y) => (x.stand === "wartet") - (y.stand === "wartet") || (x.seit || "").localeCompare(y.seit || ""));
+  if (!liste.length) return "";
+  const fertig = liste.some((a) => a.stand !== "wartet");
+  const wann = (a) => new Date(a.seit).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return `<div class="karte ${fertig ? "zu-pruefen" : "vorgemerkt"}">
+      <b>${fertig ? "Ausgewertet – zu prüfen" : "Wartet auf Claude"}</b>
+      ${fertig ? "" : `<p class="leise klein">${esc(ki.NAECHSTER_LAUF)}</p>`}
+      ${liste.map((a) => {
+        const [icon, art] = AUFTRAG[a.art] || ["paperclip", a.art];
+        const b = a.baustelleId && store.get(a.baustelleId);
+        return `<div class="zeile vorschlag">
+        <span>${ic(icon)} ${esc(art)}: ${esc(a.name || "")}<small class="leise"> · ${b ? esc(b.name) + " · " : ""}${wann(a)}${a.stand === "wartet" ? " · ⏳ wartet auf Claude" : a.stand === "fehler" ? ` · ⚠ nicht ausgewertet: ${esc(a.grund || "")}` : ""}</small></span>
+        <span class="knoepfe">${a.stand === "fertig" ? `<button class="btn primaer klein-btn" data-auftrag="${a.id}">Prüfen</button>` : a.stand === "fehler" && a.art === "diktat" ? `<button class="btn klein-btn" data-auftrag-text="${a.id}">Text ändern</button>` : ""}<button class="btn klein-btn" data-auftrag-weg="${a.id}" aria-label="Verwerfen">${ic("x")}</button></span>
+      </div>`;
+      }).join("")}
+    </div>`;
+}
+async function auftragPruefen(a) {
+  if (!a) return;
+  if (a.art === "diktat") return diktatPruefen(a); // räumt sich beim Übernehmen selbst weg
+  if (a.art === "eigenes-angebot") {
+    const id = await altangebot.pruefen(a);
+    if (!id) return;
+    await store.loeschen(a.id);
+    location.hash = `#/dok/${id}/angebot`;
+  } else if (a.art === "konzession") {
+    const ids = await konzession.pruefen(a);
+    if (!ids?.length) return;
+    await store.loeschen(a.id);
+    zeigen();
+    konzession.ergebnis(ids);
+  }
+}
+function auftragVerknuepfen(ziel) {
+  ziel.querySelectorAll("[data-auftrag]").forEach((el) => (el.onclick = () => auftragPruefen(store.get(el.dataset.auftrag))));
+  ziel.querySelectorAll("[data-auftrag-text]").forEach((el) => (el.onclick = () => {
+    const a = store.get(el.dataset.auftragText);
+    if (a) diktieren(a.baustelleId, { ersetzt: a.id, text: a.text });
+  }));
+  ziel.querySelectorAll("[data-auftrag-weg]").forEach((el) => (el.onclick = async () => {
+    const a = store.get(el.dataset.auftragWeg);
+    if (!a || !confirm(a.art === "diktat" ? "Dieses Diktat verwerfen? Der Text ist dann weg." : "Dieses Dokument verwerfen, ohne es zu übernehmen?")) return;
+    await store.loeschen(a.id);
+    zeigen();
+  }));
+}
+
 function ansichtListe() {
   kopf("Baustellen");
   const filter = store.getMeta("filter", "offen");
@@ -105,6 +155,7 @@ function ansichtListe() {
 
   inhalt.innerHTML = `
     ${update.verfuegbar() ? `<a class="update-hinweis" href="#/einstellungen/update">${ic("refresh-cw")} Neue Version der App verfügbar – hier tippen zum Installieren</a>` : ""}
+    ${suche ? "" : auftragKarte()}
     <div class="suchzeile">
       <input id="suche" type="search" placeholder="Suchen" value="${esc(sessionStorage.getItem("suche") || "")}">
     </div>
@@ -139,10 +190,11 @@ function ansichtListe() {
   });
   inhalt.querySelectorAll("[data-filter]").forEach((b) => (b.onclick = async () => { await store.setMeta("filter", b.dataset.filter); ansichtListe(); }));
   $("#neu").onclick = () => baustelleBearbeiten();
-    const alt = $("#altangebote");
-  if (alt) alt.onclick = () => altangebot.einlesen({ fertig: (id) => { location.hash = `#/dok/${id}/angebot`; } });
+  auftragVerknuepfen(inhalt);
+  const alt = $("#altangebote");
+  if (alt) alt.onclick = () => altangebot.einlesen();
   const konz = $("#konzession");
-  if (konz) konz.onclick = () => konzession.einlesen({ fertig: () => zeigen() });
+  if (konz) konz.onclick = () => konzession.einlesen();
 }
 
 const baustelleFelder = (b) => [
@@ -198,7 +250,7 @@ function tabInfo(b, ziel) {
   ziel.innerHTML = `
     ${vorschlaege.length ? `<div class="karte zu-pruefen">
       <b>${vorschlaege.some((v) => v.quelle === "auftrag") ? "Ausgewertet – zu prüfen" : "Aus E-Mail – zu prüfen"}</b>
-      <p class="leise klein">Die KI hat diese Anhänge schon ausgewertet. Antippen, prüfen, ändern und übernehmen.</p>
+      <p class="leise klein">Claude hat diese Anhänge schon ausgewertet. Antippen, prüfen, ändern und übernehmen.</p>
       ${vorschlaege.map((v) => `<div class="zeile vorschlag">
         <span>${v.art === "angebot" ? ic("file-text") + " " + (ki.DOKART[v.daten?.dokumentart] || ki.DOKART.angebot).name : ART[v.art] || v.art}: ${esc(v.dateiName || "")}<small class="leise"> · ${v.art === "plan" ? (v.daten?.raeume?.length || 0) + " Räume" : (v.daten?.positionen?.length || 0) + " Positionen"}</small></span>
         <span class="knoepfe"><button class="btn primaer klein-btn" data-pruefen="${v.id}">Prüfen</button><button class="btn klein-btn" data-verwerfen="${v.id}" aria-label="Verwerfen">${ic("x")}</button></span>
@@ -267,9 +319,9 @@ function tabMasse(b, ziel) {
   const gruppen = new Map();
   for (const m of masse) { const k = m.bereich || "Allgemein"; if (!gruppen.has(k)) gruppen.set(k, []); gruppen.get(k).push(m); }
   ziel.innerHTML = `
-    <div class="knopfreihe oben"><button class="btn" id="ki-plan">${ic("ruler")} Plan auslesen (KI)</button>${masse.length ? `<button class="btn primaer" id="ins-angebot" title="Mengen aus den Maßen als Positionen ins Angebot / in die Aufstellung">${ic("file-text")} Ins Angebot</button>` : ""}</div>
+    <div class="knopfreihe oben"><button class="btn" id="ki-plan">${ic("ruler")} Plan auslesen</button>${masse.length ? `<button class="btn primaer" id="ins-angebot" title="Mengen aus den Maßen als Positionen ins Angebot / in die Aufstellung">${ic("file-text")} Ins Angebot</button>` : ""}</div>
     ${aufmass.uebersicht(b.id) ? `<div class="karte summe klein"><b>Summe:</b> ${esc(aufmass.uebersicht(b.id))}</div>` : ""}
-    <p class="leise klein">Maße in Metern. Fläche (L×B) und Volumen (L×B×H) werden automatisch berechnet. Aus einem Plan (Foto oder PDF) kann der KI-Assistent Boden, Wände und Umfang je Raum auslesen.</p>
+    <p class="leise klein">Maße in Metern. Fläche (L×B) und Volumen (L×B×H) werden automatisch berechnet. Aus einem Plan (Foto oder PDF) kann Claude Boden, Wände und Umfang je Raum auslesen.</p>
     ${[...gruppen].map(([g, liste]) => `
       <h2>${esc(g)}</h2>
       <div class="liste">${liste.map((m) => `

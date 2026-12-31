@@ -1,10 +1,12 @@
-// Alte eigene Angebote (PDF, z.B. aus dem Google Drive) einlesen: Die KI liest Kunde, Nummer, Datum
-// und alle Positionen. Die App sucht die Baustelle am Namen (oder legt eine neue an) und
+// Alte eigene Angebote (PDF, z.B. aus dem Google Drive) einlesen: Claude liest Kunde, Nummer, Datum
+// und alle Positionen (beim nächsten Durchlauf, siehe ki.js), geprüft wird auf der Startseite. Die App sucht die Baustelle am Namen (oder legt eine neue an) und
 // übernimmt die Positionen, sodass das Angebot in der App neu entsteht.
+import { ic } from "./icons.js";
+import { dateiOeffnen } from "./belege.js";
 import * as store from "./store.js";
 import * as sync from "./sync.js";
 import * as preise from "./preise.js";
-import { bereitOderErklaeren, auswerten, dateienWaehlen } from "./ki.js";
+import { bereitOderErklaeren, vormerken, dateienWaehlen } from "./ki.js";
 import { $, esc, zahl, fmt, euro, heute, datum, dialog } from "./ui.js";
 
 const STATUS = { geplant: "Geplant", laufend: "Läuft", pausiert: "Pausiert", fertig: "Fertig" };
@@ -42,35 +44,20 @@ const artikelNachName = (name) => {
 };
 
 // =====================================================================
-// dateien: schon gewählt (z.B. aus „Angebot einlesen“ umgeleitet, wenn es dein eigenes war)
-export async function einlesen({ vorgabe = "", fertig, dateien: vorher } = {}) {
+export async function einlesen({ vorgabe = "" } = {}) {
   if (!(await bereitOderErklaeren())) return;
-  const dateien = vorher?.length ? vorher : await dateienWaehlen("application/pdf,image/*");
-  if (!dateien.length) return;
-  let zuletzt = null, uebernommen = 0;
-  for (let i = 0; i < dateien.length; i++) {
-    const datei = dateien[i];
-    const mehrere = dateien.length > 1 ? ` (${i + 1} von ${dateien.length})` : "";
-    const ablage = {};
-    const erg = await auswerten("/api/ki/eigenes-angebot", datei, {
-      firma: store.get("firma")?.name || "",
-      baustellen: store.liste("baustelle").map((b) => ({ id: b.id, name: b.name, kunde: b.kunde || "", adresse: b.adresse || "" })),
-      artikel: preise.artikel().map((a) => ({ name: a.name, einheit: a.einheit || "", art: preise.artikelArt(a) })),
-    }, ablage, `Angebot wird gelesen …${mehrere}`);
-    if (erg && !erg.positionen?.length) alert(`In „${datei.name}“ wurden keine Positionen erkannt.` + (erg.hinweise ? "\n\n" + erg.hinweise : ""));
-    if (erg?.positionen?.length) {
-      const name = ablage.mime === "image/jpeg" && !/\.jpe?g$/i.test(datei.name) ? (datei.name || "Foto").replace(/\.[^.]*$/, "") + ".jpg" : datei.name || "Angebot.pdf";
-      const id = await vorschau(erg, { vorgabe, ablage, name, mehrere });
-      if (id === null && i < dateien.length - 1 && !confirm("Mit dem nächsten Angebot weitermachen?")) break;
-      if (id) { zuletzt = id; uebernommen++; }
-    } else if (i < dateien.length - 1 && !confirm("Mit dem nächsten Angebot weitermachen?")) break;
-  }
-  if (dateien.length > 1 && uebernommen) alert(`${uebernommen} von ${dateien.length} Angeboten übernommen.`);
-  if (zuletzt) await fertig?.(zuletzt);
+  const dateien = await dateienWaehlen("application/pdf,image/*");
+  if (dateien.length) await vormerken("eigenes-angebot", dateien.map((d) => ({ dateien: [d], baustelleId: vorgabe })));
+}
+
+// Ausgewerteten Auftrag prüfen; liefert die id der Baustelle oder null (abgebrochen)
+export function pruefen(a) {
+  if (!a.daten?.positionen?.length) { alert("In diesem Angebot wurden keine Positionen erkannt." + (a.daten?.hinweise ? "\n\n" + a.daten.hinweise : "")); return null; }
+  return vorschau(a.daten, { vorgabe: a.baustelleId, ablage: a.dateien?.[0], name: a.name || "Angebot.pdf" });
 }
 
 // Vorschau zum Prüfen; liefert die id der Baustelle (übernommen) oder null (übersprungen)
-function vorschau(erg, { vorgabe, ablage, name, mehrere }) {
+function vorschau(erg, { vorgabe, ablage, name }) {
   return new Promise((fertigMit) => {
     const baustellen = store.liste("baustelle");
     const bewertet = baustellen.map((b) => ({ b, p: punkte(b, erg) })).sort((x, y) => y.p - x.p || x.b.name.localeCompare(y.b.name, "de"));
@@ -91,8 +78,8 @@ function vorschau(erg, { vorgabe, ablage, name, mehrere }) {
 
     dialog.innerHTML = `
       <form method="dialog" class="dlg altangebot">
-        <h3>Altes Angebot übernehmen${esc(mehrere)}</h3>
-        <p class="leise klein">${esc(name)} – bitte kurz prüfen. Alles lässt sich ändern.</p>
+        <h3>Altes Angebot übernehmen</h3>
+        <p class="leise klein">${esc(name)} – bitte kurz prüfen. Alles lässt sich ändern. ${ablage ? `<button type="button" class="btn klein-btn" data-original>${ic("file-text")} Angebot ansehen</button>` : ""}</p>
         ${erg.hinweise ? `<p class="hinweisbox klein">${esc(erg.hinweise)}</p>` : ""}
         <div class="felder">
           <label class="feld"><span>Baustelle</span><select name="baustelle">
@@ -129,7 +116,7 @@ function vorschau(erg, { vorgabe, ablage, name, mehrere }) {
         </div>
         <p class="dlg-info" data-info></p>
         <div class="dlg-knoepfe"><span class="platz"></span>
-          <button type="button" class="btn" data-abbrechen>${mehrere ? "Überspringen" : "Abbrechen"}</button>
+          <button type="button" class="btn" data-abbrechen>Abbrechen</button>
           <button type="submit" class="btn primaer">Übernehmen</button>
         </div>
       </form>`;
@@ -201,7 +188,8 @@ function vorschau(erg, { vorgabe, ablage, name, mehrere }) {
     let erledigt = false;
     const ende = (wert) => { if (erledigt) return; erledigt = true; dialog.close(); fertigMit(wert); };
     $("[data-abbrechen]", form).onclick = () => ende(null);
-    // Das „Wird gelesen …“-Fenster meldet sein Schließen erst danach – dann ist dieses hier schon offen
+    $("[data-original]", form)?.addEventListener("click", () => dateiOeffnen(ablage, { neuerTab: true }));
+    // Ein vorheriges Fenster meldet sein Schließen evtl. erst danach – dann ist dieses hier schon offen
     dialog.onclose = () => { if (!dialog.open) ende(null); };
 
     let laeuft = false;
@@ -256,13 +244,13 @@ function vorschau(erg, { vorgabe, ablage, name, mehrere }) {
       const f = store.get("firma") || { id: "firma", typ: "firma" };
       if (n != null && n >= (zahl(f.nr_angebot) || 1)) await store.speichern({ ...f, nr_angebot: String(n + 1) });
 
-      if (form.pdf.checked && ablage.datei) {
+      if (form.pdf.checked && ablage) {
         try {
           await sync.jetzt(); // damit der Server die (evtl. neue) Baustelle kennt
           const res = await sync.roh("/api/datei/neu", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              baustelleId: b.id, art: "altangebot", mime: ablage.mime, datei: ablage.datei,
+              baustelleId: b.id, art: "altangebot", mime: ablage.mime, ausDatei: ablage.id,
               name: nr ? `Angebot ${nr}${b.kunde ? " " + b.kunde : ""}${ablage.mime === "application/pdf" ? ".pdf" : ".jpg"}` : name,
               nummer: nr, belegDatum: dat ? dat.split("-").reverse().join(".") : "",
             }),

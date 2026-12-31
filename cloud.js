@@ -3,7 +3,7 @@
 //  Legt einmal am Tag eine Sicherung in einen Ordner, den ein Cloud-
 //  Programm hochlädt (z.B. "Google Drive für Desktop" → G:\Meine Ablage).
 //  Gesichert werden die Daten (täglich eine Datei, 60 Tage), alle Fotos
-//  und alle Anhänge. Zugangsdaten (KI-Schlüssel, Mail-Passwort) NICHT.
+//  und alle Anhänge. Zugangsdaten (Mail-Passwort, GitHub-Schlüssel) NICHT.
 // =====================================================================
 "use strict";
 const fs = require("fs");
@@ -134,7 +134,7 @@ async function sichern() {
       "1. Die Baustellen-App wie gewohnt installieren, den Server einmal starten und wieder beenden.",
       "2. Die gewünschte Datei aus \"daten\" in den App-Ordner nach daten\\daten.json kopieren (umbenennen).",
       "3. Die Ordner \"fotos\" und \"dateien\" in den App-Ordner nach daten\\ kopieren.",
-      "4. Server starten. KI-Schlüssel, Gmail-App-Passwort und Ordner-Einstellungen in der App neu eintragen",
+      "4. Server starten. Gmail-App-Passwort und Ordner-Einstellungen in der App neu eintragen",
       "   (die werden aus Sicherheitsgründen nicht in der Cloud gesichert).",
       "",
     ].join("\r\n"));

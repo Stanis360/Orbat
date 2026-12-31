@@ -7,8 +7,10 @@
 //                            offene Baustellen, schon verarbeitete Mails)
 //    mail-<id>.json          schreibt Claude, eine Datei je Mail
 //    <id>-<nr>.pdf|jpg|...   die Anhänge dazu
-//  Genauso gehen Pläne und Belege, die man in der App „über Claude“ einliest:
-//    auftrag-<id>.json/.pdf  schreibt die App (Datei, Hinweis, Material der Baustelle)
+//  Genauso geht alles, was man in der App einliest oder diktiert:
+//    auftrag-<id>.json       schreibt die App (Pläne und Belege einer Baustelle;
+//                            alte Angebote, Baukonzessionen und Diktate)
+//    auftrag-<id>[-<nr>].pdf die Dateien dazu
 //    ergebnis-<id>.json      schreibt Claude
 //  Eingelesene Dateien werden dort gelöscht (sie liegen dann in der App).
 //  Mails selbst werden nie verändert.
@@ -24,7 +26,8 @@ const INTERVALL = 5 * 60 * 1000;
 const WARTEN_MAX = 24 * 60 * 60 * 1000; // so lange dürfen Anhänge zum Eintrag noch fehlen (Drive lädt nach)
 const MERKEN = 1000;                    // so viele verarbeitete Mails merkt sich die App
 const ENDUNGEN = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
-const ID_OK = /^[a-f0-9]{8,32}$/;
+const ID_OK = /^[a-f0-9]{8,32}$/;      // Gmail-Nachrichten
+const AUFTRAG_ID = /^[a-z0-9]{8,64}$/;  // Datensätze der App
 const sha256 = (b) => crypto.createHash("sha256").update(b).digest("hex");
 
 // ---------- Prüfung gegen die Schemas aus ki.js ----------
@@ -79,10 +82,10 @@ function pruefePaket(p) {
 // Ergebnis zu einem Auftrag aus der App. daten = null heißt: nicht auswertbar, dann steht in grund warum
 function pruefeErgebnis(e) {
   if (!e || typeof e !== "object" || e.version !== VERSION) return "unbekannte Version";
-  if (typeof e.id !== "string" || !ID_OK.test(e.id)) return "id ungültig";
-  if (!["plan", "angebot"].includes(e.art)) return "art ungültig";
+  if (typeof e.id !== "string" || !AUFTRAG_ID.test(e.id)) return "id ungültig";
+  if (typeof e.art !== "string" || !Object.hasOwn(ki.AUFTRAEGE, e.art)) return "art ungültig";
   if (e.daten === null) return typeof e.grund === "string" && e.grund.trim() ? "" : "grund fehlt";
-  return pruefe(e.daten, e.art === "plan" ? ki.PLAN_SCHEMA : ki.ANGEBOT_SCHEMA);
+  return pruefe(e.daten, ki.AUFTRAEGE[e.art].schema);
 }
 
 // ---------- Ablauf in der App ----------
@@ -105,15 +108,15 @@ function merken(id) {
 }
 
 const status = () => ({ laeuft, fehler, letzterAbruf, bereit: bereit() });
-// Können Pläne und Belege über Claude ausgewertet werden? (geht über den Ordner der Cloud-Sicherung)
+// Kann überhaupt etwas ausgewertet werden? (geht über den Ordner der Cloud-Sicherung)
 const bereit = () => !!cloudOrdner();
 
 // Was Claude zum Auswerten wissen muss. Liegt nur im eigenen Google Drive, wo auch die Sicherung liegt.
 function vorgaben() {
   const daten = alle();
-  const { eigeneFirma, lieferanten } = mailKonfig();
+  const { eigeneFirma, lieferanten, mailsSeit } = mailKonfig();
   return {
-    version: VERSION, mails: mailKonfig().eingang === "claude", firma: eigeneFirma, lieferanten,
+    version: VERSION, mails: mailKonfig().eingang === "claude", mailsSeit, firma: eigeneFirma, lieferanten,
     arbeiten: ki.arbeitenAusPreisliste(daten),
     baustellen: daten.filter((r) => r.typ === "baustelle" && !r.deleted && r.status !== "fertig")
       .map((b) => ({ name: b.name || "", kunde: b.kunde || "", material: ki.materialAufBaustelle(daten, b.id) })),
@@ -156,38 +159,63 @@ async function abholen() {
   }
 }
 
-// Pläne und Belege, die auf Claude warten (Datensatz "datei" mit wartet = { art, hinweis })
+// Was auf Claude wartet: Pläne und Belege einer Baustelle (Datensatz "datei" mit wartet = { art, hinweis })
+// und Aufträge ohne feste Baustelle (Datensatz "auftrag": altes Angebot, Baukonzession, Diktat)
+const artVon = (r) => (r.typ === "datei" ? r.wartet.art : r.art);
+const kurz = (x, n = 120) => String(x ?? "").replace(/[\r\n|]+/g, " ").trim().slice(0, n);
+
+function auftragInhalt(r, daten) {
+  if (r.typ === "datei") {
+    const b = daten.find((x) => x.id === r.baustelleId) || {};
+    return {
+      hinweis: r.wartet.hinweis || "", name: r.name, mime: r.mime,
+      baustelle: { name: b.name || "", kunde: b.kunde || "", material: ki.materialAufBaustelle(daten, r.baustelleId) },
+    };
+  }
+  const da = (typ) => daten.filter((x) => x.typ === typ && !x.deleted);
+  return {
+    name: r.name || "", seit: r.seit || "",
+    // vom Benutzer vorgegebene Baustelle ("" = keine)
+    baustelleId: r.baustelleId || "",
+    baustellen: da("baustelle").filter((b) => r.art !== "diktat" || b.status !== "fertig" || b.id === r.baustelleId)
+      .map((b) => ({ id: b.id, name: kurz(b.name), kunde: kurz(b.kunde), adresse: kurz(b.adresse) })),
+    ...(r.art === "konzession" ? {} : { preisliste: ki.artikelListe(daten) }),
+    ...(r.art === "diktat" ? {
+      text: String(r.text || "").slice(0, 12000), heute: r.heute || "",
+      stundensaetze: da("satz").map((x) => x.name), personen: [...new Set([r.person, ...da("stunden").map((x) => x.person)].filter(Boolean))],
+    } : {}),
+  };
+}
+
 async function auftraege(ordner) {
   const da = new Set(fs.readdirSync(ordner));
   const daten = alle();
-  const offen = new Map(daten.filter((r) => r.typ === "datei" && !r.deleted && r.wartet).map((r) => [r.id, r]));
+  const offen = new Map(daten.filter((r) => !r.deleted && AUFTRAG_ID.test(r.id) && (r.typ === "datei" ? r.wartet : r.typ === "auftrag" && r.stand === "wartet")).map((r) => [r.id, r]));
+  const auftragVon = (n) => /^(?:auftrag|ergebnis)-([a-z0-9]{8,64})(?:-\d+)?\.\w+$/.exec(n)?.[1];
   // Schon erledigte oder in der App gelöschte Aufträge wegräumen
-  for (const n of da) {
-    const m = /^(?:auftrag|ergebnis)-([a-f0-9]{32})\.\w+$/.exec(n);
-    if (m && !offen.has(m[1])) weg(path.join(ordner, n));
-  }
+  for (const n of da) { const id = auftragVon(n); if (id && !offen.has(id)) weg(path.join(ordner, n)); }
   for (const r of offen.values()) {
     try {
       const antwort = `ergebnis-${r.id}.json`;
       if (da.has(antwort)) {
         let e;
         try { e = JSON.parse(await fs.promises.readFile(path.join(ordner, antwort), "utf8")); } catch { continue; } // lädt evtl. noch
-        const falsch = e?.id !== r.id || e?.art !== r.wartet.art ? "gehört nicht zu diesem Dokument" : pruefeErgebnis(e);
-        ergebnisAblegen(r, falsch ? { daten: null, grund: `Ergebnis fehlerhaft (${falsch})` } : e);
-        for (const n of da) if (n === antwort || n.startsWith(`auftrag-${r.id}.`)) weg(path.join(ordner, n));
+        const falsch = e?.id !== r.id || e?.art !== artVon(r) ? "gehört nicht zu diesem Auftrag" : pruefeErgebnis(e);
+        ergebnisAblegen(r, falsch ? { daten: null, grund: `Ergebnis fehlerhaft (${falsch})` } : { ...e, daten: e.daten && ki.aufbereiten(e.art, e.daten) });
+        for (const n of da) if (auftragVon(n) === r.id) weg(path.join(ordner, n));
         continue;
       }
       if (da.has(`auftrag-${r.id}.json`)) continue;
-      const quelle = dateiPfad(r.id);
-      if (!quelle) { ergebnisAblegen(r, { daten: null, grund: "Datei nicht gefunden" }); continue; }
-      const b = daten.find((x) => x.id === r.baustelleId) || {};
-      const datei = `auftrag-${r.id}${path.extname(quelle)}`;
-      await fs.promises.copyFile(quelle, path.join(ordner, datei));
-      fs.writeFileSync(path.join(ordner, `auftrag-${r.id}.json`), JSON.stringify({
-        version: VERSION, id: r.id, art: r.wartet.art, hinweis: r.wartet.hinweis || "", name: r.name, mime: r.mime, datei,
-        baustelle: { name: b.name || "", kunde: b.kunde || "", material: ki.materialAufBaustelle(daten, r.baustelleId) },
-      }, null, 1)); // zuletzt
-    } catch (e) { fehler = `${r.name}: ${e.message}`; console.error("Auftrag für Claude:", e); }
+      const quellen = (r.typ === "datei" ? [r] : r.dateien || []).map((d) => ({ ...d, pfad: dateiPfad(d.id) }));
+      if (quellen.some((d) => !d.pfad)) { ergebnisAblegen(r, { daten: null, grund: "Datei nicht gefunden" }); continue; }
+      const dateien = [];
+      for (const [i, d] of quellen.entries()) {
+        const datei = `auftrag-${r.id}-${i + 1}${path.extname(d.pfad)}`;
+        await fs.promises.copyFile(d.pfad, path.join(ordner, datei));
+        dateien.push({ datei, name: d.name || "", mime: d.mime });
+      }
+      fs.writeFileSync(path.join(ordner, `auftrag-${r.id}.json`), JSON.stringify({ version: VERSION, id: r.id, art: artVon(r), dateien, ...auftragInhalt(r, daten) }, null, 1)); // zuletzt
+    } catch (e) { fehler = `${r.name || "Diktat"}: ${e.message}`; console.error("Auftrag für Claude:", e); }
   }
 }
 

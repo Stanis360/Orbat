@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // =====================================================================
-//  Werkzeug für Claude (nicht für den PC): E-Mail-Einträge vorbereiten.
+//  Werkzeug für Claude (nicht für den PC): Mails und Aufträge aus der App vorbereiten.
 //  Nutzt dieselben Anweisungen und Prüfungen wie die App.
 //
-//    node eingang-paket.js anweisungen
+//    node eingang-paket.js anweisungen [mail,plan,angebot,eigenes-angebot,konzession,diktat]
 //    node eingang-paket.js packen entwurf.json zielordner
 //
 //    node eingang-paket.js ergebnis entwurf.json zielordner
@@ -22,11 +22,17 @@ const { pruefePaket, pruefeErgebnis, sha256, VERSION, ENDUNGEN } = require("./ei
 
 const [befehl, quelle, ziel] = process.argv.slice(2);
 if (befehl === "anweisungen") {
-  for (const [titel, anweisung, schema] of [
-    ["E-MAIL EINORDNEN (einordnung)", ki.MAIL_ANWEISUNG, ki.MAIL_SCHEMA],
-    ["PLAN AUSLESEN (daten bei art = plan)", ki.PLAN_ANWEISUNG, ki.PLAN_SCHEMA],
-    ["ANGEBOT/LIEFERSCHEIN/RECHNUNG AUSLESEN (daten bei art = angebot)", ki.ANGEBOT_ANWEISUNG, ki.ANGEBOT_SCHEMA],
-  ]) console.log(`===== ${titel} =====\n${anweisung}\n\nJSON-Schema:\n${JSON.stringify(schema)}\n`);
+  const zeigen = (titel, anweisung, schema) => console.log(`===== ${titel} =====\n${anweisung}\n\nJSON-Schema:\n${JSON.stringify(schema)}\n`);
+  const TITEL = {
+    plan: "PLAN AUSLESEN (art = plan, auch Mail-Anhänge)",
+    angebot: "ANGEBOT/LIEFERSCHEIN/RECHNUNG VOM LIEFERANTEN AUSLESEN (art = angebot, auch Mail-Anhänge)",
+    "eigenes-angebot": "EIGENES ALTES ANGEBOT AUSLESEN (art = eigenes-angebot): Baustellen und Preisliste stehen im Auftrag, die eigene Firma (nie der Kunde) in vorgaben.txt",
+    konzession: "BAUKONZESSION AUSLESEN (art = konzession): alle Dateien des Auftrags sind Seiten desselben Dokuments, Baustellen stehen im Auftrag, die eigene Firma (nie ein Bauherr) in vorgaben.txt",
+    diktat: "DIKTAT AUSWERTEN (art = diktat, ohne Datei): Text, heutiges Datum, vorgegebene Baustelle (baustelleId), Baustellen, Preisliste, Stundensätze und Personen stehen im Auftrag",
+  };
+  const nur = quelle ? quelle.split(",") : ["mail", ...Object.keys(ki.AUFTRAEGE)]; // z.B. "anweisungen diktat,plan"
+  if (nur.includes("mail")) zeigen("E-MAIL EINORDNEN (einordnung)", ki.MAIL_ANWEISUNG, ki.MAIL_SCHEMA);
+  for (const [art, a] of Object.entries(ki.AUFTRAEGE)) if (nur.includes(art)) zeigen(TITEL[art], a.anweisung, a.schema);
 } else if (befehl === "packen" && quelle && ziel) {
   const e = JSON.parse(fs.readFileSync(quelle, "utf8"));
   const relevant = !!e.einordnung?.relevant;
@@ -62,6 +68,6 @@ if (befehl === "anweisungen") {
   fs.writeFileSync(pfad, inhalt);
   console.log([sha256(inhalt), "application/json", pfad].join("\t"));
 } else {
-  console.error("Aufruf: node eingang-paket.js anweisungen | packen entwurf.json zielordner | ergebnis entwurf.json zielordner");
+  console.error("Aufruf: node eingang-paket.js anweisungen [arten] | packen entwurf.json zielordner | ergebnis entwurf.json zielordner");
   process.exit(1);
 }

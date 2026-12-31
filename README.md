@@ -17,8 +17,8 @@ In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung ·
   - Steht die Arbeit schon drin (diktiert, aus dem Plan oder vom letzten Mal), wird die Menge **ersetzt statt doppelt** gezählt. Ändern sich die Maße, einfach noch einmal übernehmen. Was du abgehakt hast (z.B. Fenster nicht abziehen), merkt sich die App.
   - **Silikon, Acryl, Schiene, Jolly, Sockel, Profile, Stufen** zählen als Länge (m), auch wenn beim Maß zwei Werte stehen (gerechnet wird Länge × Anzahl). Passt eine Arbeit in Metern vom Namen her (z.B. Maß „Acryl“ ↔ „Acrylfugen“), kommt sie gleich als Position dazu.
   - Angebot, Rechnung und Aufstellung nehmen dieselben Positionen.
-- **Alte Angebote einlesen** (Startseite ganz unten, oder im leeren Angebot einer Baustelle): Deine eigenen alten Angebote (PDF, z.B. aus dem Google Drive – am Handy über „Durchsuchen“ → Drive) liest die KI aus. Mehrere auf einmal gehen auch.
-- **Baukonzession einlesen** (Startseite ganz unten): Foto(s) oder PDF der Baukonzession wählen – die KI liest Bauvorhaben, Baugenehmigung, Bauparzelle und alle Bauherren mit Steuernummer und Wohnadresse. Für jeden Bauherrn entsteht eine eigene Baustelle (eigener Kundenordner); die Konzession wird dort abgelegt. Die Steuernummer wird am Prüfzeichen kontrolliert.
+- **Alte Angebote einlesen** (Startseite ganz unten, oder im leeren Angebot einer Baustelle): Deine eigenen alten Angebote (PDF, z.B. aus dem Google Drive – am Handy über „Durchsuchen“ → Drive) liest Claude beim nächsten Durchlauf aus (siehe „Auswerten über Claude“). Mehrere auf einmal gehen auch. Das Ergebnis wartet oben auf der Startseite zum Prüfen.
+- **Baukonzession einlesen** (Startseite ganz unten): Foto(s) oder PDF der Baukonzession wählen – Claude liest beim nächsten Durchlauf Bauvorhaben, Baugenehmigung, Bauparzelle und alle Bauherren mit Steuernummer und Wohnadresse. Für jeden Bauherrn entsteht eine eigene Baustelle (eigener Kundenordner); die Konzession wird dort abgelegt. Die Steuernummer wird am Prüfzeichen kontrolliert.
 - **Werkvertrag** (Info-Tab einer Baustelle): Werkvertrag wie die Firmenvorlage, mit den Kundendaten schon ausgefüllt (Standard: Wand- und Bodenfliesen, „auf Abmaß“). Die MwSt.-Erklärung auf Seite 2 wird angekreuzt – bei Sanierungen nach Art. 3 Bst. c/d/f schlägt die KI „Wiedergewinnungsarbeiten“ vor. „PDF ablegen“ legt ihn in den Kundenordner (Dokumente).
   - Die App sucht die **Baustelle am Namen/an der Adresse des Kunden**. Gibt es sie noch nicht, wird sie neu angelegt (mit Kunde, Adresse, Telefon, E-Mail). Bei einer bestehenden Baustelle kann sie Fehlendes ergänzen.
   - Vor dem Übernehmen prüfst du alles: Nummer, Datum, Einleitung und jede Position (Text, Menge, Einheit, Preis, Material/Arbeit). Alternativ-/Optionalpositionen sind nicht angehakt. Unten steht die Summe und ob sie mit dem Angebot übereinstimmt.
@@ -40,7 +40,7 @@ In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung ·
   - **Bestellstatus**: Zu bestellen → Bestellt → Vorhanden. Den Status antippen schaltet weiter.
   - Summe für den Kunden, Einkauf und Aufschlag
   - **↩ Retour zum Lieferanten**: Übrige ganze Kartons beim Material unter „Davon zurück zum Lieferanten“ eintragen. Die Menge wird abgezogen (also dem Kunden **nicht verrechnet**, Einkauf und Nachkalkulation stimmen), und die Retour steht unten im Reiter Material und unter **Bestellungen**: Status antippen **Zurückbringen → Gutschrift offen → Gutschrift da**. So siehst du, ob die Gutschrift gekommen ist. Retour löschen = Menge kommt wieder zum Material.
-- **Diktieren – die ganze Baustelle per Sprache** (braucht den KI-Assistenten): Oben rechts ist immer ein **Mikrofon**. Antippen, und die Aufnahme startet sofort. Auf einer Baustelle gilt das Diktat gleich für diese Baustelle. Du erzählst einfach, alles in einem Rutsch oder Stück für Stück:
+- **Diktieren – die ganze Baustelle per Sprache**: Oben rechts ist immer ein **Mikrofon**. Antippen, und die Aufnahme startet sofort. Auf einer Baustelle gilt das Diktat gleich für diese Baustelle. Du erzählst einfach, alles in einem Rutsch oder Stück für Stück:
   - **Neue Baustelle:** „Neue Baustelle Bad Huber, Kundin Maria Huber, Weidachstraße 7 in Gais, Telefon 0474 123456, wir fangen am Montag an.“ Die Baustelle wird mit Kunde, Adresse, Telefon, E-Mail und Beginn angelegt.
   - **Kundendaten und Status ändern:** „Neue Nummer von Huber 347 1234567. Baustelle ist fertig.“ In der Vorschau steht neben jeder Änderung der bisherige Wert.
   - **Stunden, Material, Maße:** „Heute bei Huber von 7 bis halb drei, Wand abgedichtet, 3 Sack Kleber verbraucht, 2 Silikon grau bestellen, Bad 3,20 auf 2,50.“ Daraus werden Stunden (mit Stundensatz), Material (verbraucht, bestellt oder zu bestellen, Artikel aus der Preisliste) und Maße.
@@ -48,7 +48,7 @@ In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung ·
   - **Steckbrief:** „Fuge Mapei 113 zementgrau, Silikon grau, 2 Pakete Fliesen bleiben im Keller, Fliesen Charge L2611 Kaliber 3.“
   - Alles andere (Absprachen, Probleme) kommt als **Notiz** zur Baustelle.
 
-  Vor dem Speichern kommt immer eine **Vorschau**: Jede Zeile lässt sich ändern oder abwählen, die Baustelle lässt sich umstellen. Mikrofon: der Knopf in der App (Chrome, Edge, Safari; die Spracherkennung braucht Internet) oder das Mikrofon der Handy-Tastatur. Der Text bleibt gespeichert, falls der Server gerade nicht erreichbar ist.
+  Das Gesprochene wird sofort zu Text, das geht ohne KI: mit dem Knopf in der App (Chrome, Edge, Safari; braucht Internet) oder dem Mikrofon der Handy-Tastatur. Mit **„Vormerken“** wartet das Diktat auf Claude, auch ohne Verbindung auf der Baustelle. Einsortiert ist es nach dem nächsten Durchlauf und steht dann oben auf der Startseite zum **Prüfen**: Jede Zeile lässt sich ändern oder abwählen, die Baustelle lässt sich umstellen. „Heute“ meint dabei den Tag, an dem du diktiert hast.
 - **Per E-Mail senden** über dein Gmail (gleiches App-Passwort wie beim E-Mail-Eingang):
   - **An Kunden senden** auf der Angebotsseite: Das Angebot, die Rechnung oder die Aufstellung wird als PDF abgelegt und mit vorbereitetem Text an die E-Mail-Adresse der Baustelle geschickt. Vorher kannst du alles ändern.
   - **Bestellung per E-Mail** in den Bestellungen: Lieferant wählen (E-Mail-Adresse aus der Lieferanten-Liste), Positionen an- oder abwählen. Die Positionen stehen nach Baustelle („Kommission“) mit Artikelnummer drin. Nach dem Senden stehen sie auf „Bestellt“.
@@ -79,7 +79,7 @@ In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung ·
   - einer **Infos.txt** mit Kunde, Adresse, Telefon, Baugenehmigung und Notizen
 
   Dateien, die man am PC in einen Baustellen-Ordner legt, erscheinen in der App unter „Anhänge“. Benennt man eine Baustelle um, wandert der Ordner mit. Es wird nie etwas gelöscht: Was man in der App löscht, kommt nach **_Gelöscht**.
-- **KI-Assistent** (optional, braucht einen eigenen Anthropic-API-Schlüssel):
+- **Auswerten über Claude** (ohne Extrakosten, ohne API-Schlüssel): Pläne, Lieferantenbelege, alte Angebote, Baukonzessionen, Diktate und E-Mails werden vorgemerkt und beim nächsten Durchlauf über dein Claude-Abo ausgewertet (Mo–Sa gegen 6:30, 12:30 und 18:30 Uhr). Danach warten sie zum Prüfen.
   - **Plan auslesen** (Reiter Maße): Foto oder PDF eines Grundrisses hochladen. Die KI liest je Raum **Bodenfläche, Umfang** und, wenn vorhanden, die **Raumhöhe** aus. Daraus werden die Maße **Boden**, **Wände** (in den Räumen mit Wandfliesen) und **Umfang** (für Sockel/Silikon).
     Je Raum stellst du ein: **Wand** = „Fliesen + Silikon“ (vorab bei Bad, WC, Dusche), „Sockel“ (vorab bei allen anderen Räumen) oder „nichts“, wie hoch gefliest wird und ob **Abdichtung** dazukommt (vorab bei Bad und Dusche, nicht beim reinen WC).
     - **Wandfliesen bis**: oben für alle Räume (vorgegeben 1,20 m, leer = raumhoch), je Raum änderbar. **In der Dusche bis**: vorgegeben raumhoch. Die Länge der Duschwände erkennt die KI im Plan, du kannst sie ändern. Die Wände werden dann getrennt als „Wände“ und „Wände Dusche“ eingetragen.
@@ -101,10 +101,9 @@ In einer Baustelle stehen oben die wichtigsten Knöpfe (**Angebot · Rechnung ·
     - **Fliesen gegen Maße:** In derselben Karte werden die Fliesen (Material in m²) mit den Maßen verglichen, getrennt nach **Boden** und **Wand**: zu wenig, knapp (unter 5 % Verschnitt), passt (✓) oder viel (über 25 % mehr). Zugeordnet wird über „Boden“/„Wand“ im Namen, über das Format (z.B. „Verlegen Bodenfliesen 45x45“) oder darüber, wo noch Fliesen fehlen. Sockel, Umfang und Silikon zählen nicht mit.
     Darunter schlägt die App die **passende Arbeit aus deiner Preisliste** vor, mit derselben Menge (z.B. 42 m² Bodenfliesen → 42 m² „Verlegen Bodenfliesen“). Abhaken, Menge bei Bedarf ändern (z.B. ohne Verschnitt), fertig – Material und Arbeit stehen dann zusammen im Angebot. Dafür müssen deine Arbeiten in der Preisliste als **Art = Arbeit** angelegt sein. Arbeit, die auf der Baustelle schon eingetragen ist, ist nicht vorab angehakt. Das gilt auch für Angebote, die per E-Mail kommen.
   - Vor der Übernahme siehst du immer eine **Vorschau zum Prüfen und Ändern**.
-  - **Pläne und Lieferantenbelege ohne Extrakosten:** Ist die Sicherung in Google Drive an, lassen sie sich auch **„Über Claude“** auswerten. Das geht über dein Claude-Abo und ohne KI-Schlüssel. Das Dokument liegt gleich bei der Baustelle („wartet auf Claude“), das Ergebnis kommt beim nächsten Durchlauf und wartet dann im Reiter Info zum Prüfen. **„Sofort“** läuft wie bisher über den KI-Schlüssel.
-- **E-Mail-Eingang (Gmail)**: In Gmail wird nur gelesen, nichts wird markiert, verschoben oder gelöscht. Es gibt zwei Wege (**Mehr → E-Mail (Gmail)**):
-  - **Über Claude (Standard, ohne Extrakosten):** Eine geplante Aufgabe in deinem Claude-Konto wertet die Mails aus und legt sie in Google Drive ab (`Baustellen-Sicherung\eingang`). Die App holt sie dort alle 5 Minuten ab und räumt die Dateien danach weg. Das zählt zum Claude-Limit, braucht aber keinen KI-Schlüssel und kein App-Passwort, nur die eingeschaltete Sicherung in Google Drive. Damit Claude richtig zuordnen kann, schreibt die App dort `vorgaben.txt` mit Firma, Lieferanten, Arbeiten und offenen Baustellen.
-  - **Über den KI-Schlüssel:** Der Server schaut alle 5 Minuten selbst ins Postfach. Braucht den KI-Assistenten und ein App-Passwort, jede Auswertung kostet ein paar Cent.
+  - **Wo liegt das Ergebnis?** Pläne und Lieferantenbelege bei der Baustelle im Reiter Info; Diktate, alte Angebote und Baukonzessionen oben auf der Startseite. Bis dahin steht dort „wartet auf Claude“.
+- **E-Mail-Eingang (Gmail)**: In Gmail wird nur gelesen, nichts wird markiert, verschoben oder gelöscht.
+  - Eine geplante Aufgabe in deinem Claude-Konto wertet die Mails aus und legt sie in Google Drive ab (`Baustellen-Sicherung\eingang`). Die App holt sie dort alle 5 Minuten ab und räumt die Dateien danach weg. Damit Claude richtig zuordnen kann, schreibt die App dort `vorgaben.txt` mit Firma, Lieferanten, Arbeiten und offenen Baustellen.
   - Mails mit **Plänen, Angeboten, Lieferscheinen oder Lieferanten-Rechnungen als Anhang** ordnet die KI ein. Daraus wird eine **Baustelle** (Status „Geplant“) mit Kunde, Adresse, Telefon, E-Mail und einer Kurzfassung der Mail.
   - Kommt eine weitere Mail vom selben Kunden, landet sie bei dessen Baustelle.
   - Die **Anhänge** lassen sich in der Baustelle öffnen.
@@ -199,18 +198,15 @@ Das gleiche Passwort trägst du dann in der App unter **Mehr → Synchronisation
 
 ---
 
-## KI-Assistent einrichten (optional)
+## Auswerten über Claude einrichten
 
-1. Auf **https://console.anthropic.com** ein Konto anlegen und unter **Billing** etwas Guthaben aufladen, z.B. 5 €. Das ist getrennt von einem Claude-Abo.
-2. Unter **API Keys → Create Key** einen Schlüssel erstellen und kopieren. Er beginnt mit `sk-ant-…`.
-3. In der App **Mehr → KI-Assistent**: den Schlüssel einfügen und auf **Speichern** tippen. Er wird **nur auf dem PC** gespeichert (`daten/ki.json`), nicht auf dem Handy und nicht beim Sync.
-4. Beim ersten Start nach dem Update installiert `start-windows.bat` automatisch das nötige Paket. Dafür braucht der PC einmal Internet.
+1. Die **Sicherung in Google Drive** einschalten (siehe unten). Über den Ordner `Baustellen-Sicherung\eingang` tauschen App und Claude die Dateien aus.
+2. In deinem Claude-Konto läuft die geplante Aufgabe **„Baustellen-Eingang“**. Eilt etwas, kannst du sie dort von Hand starten.
 
 **Gut zu wissen:**
-- Die Auswertung läuft über den Server zu Hause, der PC muss also an und erreichbar sein.
-- Pläne und Angebote werden dafür an Anthropic geschickt.
-- Eine Auswertung dauert meist 20 Sekunden bis 2 Minuten und kostet je nach Umfang meist **wenige Cent**. Was du verbraucht hast, siehst du in der Anthropic Console.
-- Die KI kann sich verlesen. Prüf die Vorschau, vor allem bei Plänen ohne beschriftete Raumflächen. Die Vorschau zeigt, ob ein Wert **im Plan stand**, **berechnet** oder nur **geschätzt** wurde.
+- Die App braucht **keinen API-Schlüssel** und verursacht keine Extrakosten. Die Auswertungen zählen zum Limit deines Claude-Abos. Ein früher hinterlegter Schlüssel (`daten/ki.json`) wird nicht mehr benutzt.
+- Das Ergebnis kommt nicht sofort, sondern beim nächsten Durchlauf. Der PC muss dafür an sein.
+- Claude kann sich verlesen. Prüf die Vorschau, vor allem bei Plänen ohne beschriftete Raumflächen. Die Vorschau zeigt, ob ein Wert **im Plan stand**, **berechnet** oder nur **geschätzt** wurde.
 
 ## Update per Knopfdruck einrichten (einmalig)
 
@@ -243,7 +239,7 @@ Gesichert wird einmal am Tag:
 - alle Fotos
 - alle Anhänge
 
-**KI-Schlüssel und Gmail-Passwort werden nicht in die Cloud gesichert.** Wie man wiederherstellt, steht in der Datei `LIES-MICH.txt` im Sicherungsordner.
+**GitHub-Schlüssel und Gmail-Passwort werden nicht in die Cloud gesichert.** Wie man wiederherstellt, steht in der Datei `LIES-MICH.txt` im Sicherungsordner.
 
 **Lebenszeichen:** Solange die Sicherung an ist und der Server läuft, schreibt er alle 10 Minuten die kleine Datei `lebenszeichen-baustellen.txt` in den Sicherungsordner. Daran erkennt die Zentrale JarvisOS auch unterwegs, ob die App läuft. Darin stehen nur Zeiten und „ok“, „fehler“ oder „aus“, keine Baustellen-Daten.
 
@@ -261,23 +257,18 @@ Tipp: Lege auch den **Kundenordner** in Google Drive, z.B. `G:\Meine Ablage\Kund
 - Löschst du etwas **in der App**, wird die Datei am PC nach `_Gelöscht` verschoben.
 - Dateien bis 50 MB werden übernommen. Unterordner bis 2 Ebenen tief werden berücksichtigt, außer Ordner, die mit `_` beginnen.
 
-## E-Mail-Eingang einrichten (optional)
+## E-Mail einrichten
 
-Voraussetzung: Der KI-Assistent ist eingerichtet (siehe oben).
+**Eingang:** Es gibt nichts einzurichten außer „Auswerten über Claude“ (siehe oben). Ein- und ausschalten unter **Mehr → E-Mail (Gmail)**. Dort steht auch, was zuletzt eingelesen oder übersprungen wurde.
 
+**Senden** (Angebote an Kunden, Bestellungen an Lieferanten):
 1. **App-Passwort bei Google erstellen**, das normale Gmail-Passwort funktioniert hier nicht:
    - Im Google-Konto die **Bestätigung in zwei Schritten** einschalten, falls sie noch aus ist: https://myaccount.google.com/security
    - Dann **https://myaccount.google.com/apppasswords** öffnen, einen Namen eingeben, z.B. „Baustellen-App“, und **Erstellen** klicken.
    - Google zeigt ein Passwort mit 16 Buchstaben. Das kopieren.
-2. In der App **Mehr → E-Mail (Gmail)**: Gmail-Adresse und App-Passwort eintragen, Häkchen bei **„E-Mail-Eingang an“** setzen und **„Speichern & testen“** antippen.
-   - Mit **„Beim Einschalten auch ältere Mails“** liest der Server einmalig auch die Mails der letzten Tage ein. Sonst nur die, die ab jetzt kommen.
-3. Fertig. Unter dem Formular siehst du, was zuletzt eingelesen oder übersprungen wurde.
+2. In der App **Mehr → E-Mail (Gmail)**: Gmail-Adresse und App-Passwort eintragen und **„Speichern & testen“** antippen.
 
-**Gut zu wissen:**
-- Das App-Passwort liegt **nur auf dem PC** (`daten/mail.json`). Du kannst es jederzeit unter myaccount.google.com/apppasswords löschen.
-- Der PC muss laufen. Mails, die kommen, während er aus ist, werden beim nächsten Start nachgeholt.
-- Jede eingelesene Anfrage kostet ein paar Cent für die KI: eine Einordnung plus je eine Auswertung pro Plan bzw. Angebot.
-- Fotos über ca. 4,5 MB werden gespeichert, aber nicht ausgewertet. Die kannst du in der App über „Plan auslesen“ selbst hochladen, dort werden sie vorher verkleinert.
+Das App-Passwort liegt **nur auf dem PC** (`daten/mail.json`). Du kannst es jederzeit unter myaccount.google.com/apppasswords löschen.
 
 ## Wie der Sync funktioniert
 
@@ -317,12 +308,14 @@ app/js/grundriss.js  Grundriss-Editor (SVG)
 app/js/fotos.js      Fotos verkleinern, Vollbild-Ansicht
 app/js/preise.js     Preisliste, Stundensätze, Material + Bestellstatus, Bestellliste
 app/js/dokument.js   Angebot / Rechnung, Firmendaten
-app/js/ki.js         KI-Assistent: Plan auslesen, Lieferschein/Angebot/Rechnung einlesen (Vorschau + Übernahme)
+app/js/ki.js         Für Claude vormerken; Plan auslesen, Lieferschein/Angebot/Rechnung einlesen (Vorschau + Übernahme)
 cloud.js             Tägliche Sicherung in einen Cloud-Ordner (z.B. Google Drive für Desktop)
 pdf.js               Angebot/Rechnung/Aufstellung als PDF ablegen (Edge/Chrome ohne Fenster)
 ordner.js            Kundenordner auf dem PC (Fotos, Dokumente, Infos.txt; neue Dateien vom PC → Anhänge)
-mail.js              E-Mail-Eingang (Gmail per IMAP, nur lesen) → Baustelle, Anhänge, Vorschläge
-ki.js                KI-Auswertung auf dem Server (Claude, Anthropic-SDK), Schlüssel in daten/ki.json
+mail.js              Ausgewertete Mails → Baustelle, Anhänge, Vorschläge; Senden über Gmail
+eingang.js           Austausch mit Claude über Google Drive (Mails, Aufträge, Ergebnisse)
+eingang-paket.js     Werkzeug für Claude: Anweisungen ausgeben, Ergebnisse prüfen und verpacken
+ki.js                Anweisungen und Schemas für Claude (ruft selbst keine KI auf)
 update.js            Update per Knopfdruck: neueste Version von GitHub holen, Dateien tauschen, Neustart
 app/js/update.js     Update-Bereich in den Einstellungen, Hinweis auf der Startseite
 app/js/offen.js      Übersicht „Was ist offen?“: Angebote nachfassen, offene Rechnungen, Nachkalkulation

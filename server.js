@@ -23,7 +23,6 @@ const APP_ORDNER = path.join(__dirname, "app");
 const DATEI = path.join(DATEN_ORDNER, "daten.json");
 const FOTO_ORDNER = path.join(DATEN_ORDNER, "fotos");
 const MAX_SICHERUNGEN = 30;
-const ki = require("./ki");
 const mail = require("./mail");
 const eingang = require("./eingang");
 const ordner = require("./ordner");
@@ -32,7 +31,6 @@ const cloud = require("./cloud");
 const update = require("./update");
 
 fs.mkdirSync(FOTO_ORDNER, { recursive: true });
-ki.init(DATEN_ORDNER);
 const fotoDatei = (id) => path.join(FOTO_ORDNER, id + ".jpg");
 const ID_OK = /^[A-Za-z0-9]{8,64}$/;
 
@@ -105,9 +103,9 @@ function sync({ since = 0, changes = [] }) {
       bestand.records[rec.id] = { ...sauber, _seq: ++bestand.seq };
       geaendert = true;
       // Gelöschtes Foto: Bilddatei in den Unterordner "geloescht" verschieben (nicht sofort weg)
-      if (rec.typ === "datei" && rec.deleted) {
-        const pfad = mail.dateiPfad(rec.id);
-        if (pfad) {
+      if ((rec.typ === "datei" || rec.typ === "auftrag") && rec.deleted) {
+        const ids = rec.typ === "datei" ? [rec.id] : (Array.isArray(rec.dateien) ? rec.dateien : []).map((d) => String(d?.id)).filter((id) => !bestand.records[id]);
+        for (const pfad of ids.map(mail.dateiPfad).filter(Boolean)) {
           fs.mkdirSync(path.join(DATEN_ORDNER, "dateien", "geloescht"), { recursive: true });
           fs.renameSync(pfad, path.join(DATEN_ORDNER, "dateien", "geloescht", path.basename(pfad)));
         }
@@ -154,6 +152,17 @@ function body(req) {
     req.on("error", fehler);
   });
 }
+
+// Inhalt einer Datei aus der App: mitgeschickt (datei, base64) oder schon auf dem Server (ausDatei = id)
+function dateiInhalt(d) {
+  if (!d.ausDatei) return Buffer.from(String(d.datei || ""), "base64");
+  const pfad = mail.dateiPfad(String(d.ausDatei));
+  if (!pfad) throw new Error("Die Datei liegt nicht mehr auf dem Server.");
+  return fs.readFileSync(pfad);
+}
+const ENDUNG = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+const ohneCloud = "Dafür muss die Sicherung in Google Drive eingeschaltet sein (Mehr → Sicherung in die Cloud).";
+const reinerText = (x, n = 120) => String(x ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, n);
 
 const server = http.createServer(async (req, res) => {
   // Erlaubt den Sync auch, wenn die App von einer anderen Adresse geladen wurde
@@ -270,22 +279,17 @@ const server = http.createServer(async (req, res) => {
       mail.pruefen();
       return antwort(res, 200, mail.status());
     }
-    if (url.pathname === "/api/mail/test" && req.method === "POST" && process.env.MAIL_TEST === "1") {
-      // nur für Tests: eine Mail (Rohtext) direkt verarbeiten
-      await mail.verarbeiten(await body(req), { email: "test@example.com", verlauf: [] });
-      return antwort(res, 200, { ok: true });
-    }
     // Beleg (Angebot, Lieferschein, Rechnung vom Lieferanten), der in der App eingelesen wurde, bei der Baustelle ablegen
     if (url.pathname === "/api/datei/neu" && req.method === "POST") {
       try {
         const d = JSON.parse((await body(req)).toString("utf8"));
         const b = bestand.records[d.baustelleId];
         if (!b || b.typ !== "baustelle" || b.deleted) return antwort(res, 400, { fehler: "Die Baustelle ist auf dem Server noch nicht bekannt – bitte kurz warten, bis abgeglichen ist." });
-        const endung = { "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[d.mime];
+        const endung = ENDUNG[d.mime];
         if (!endung) return antwort(res, 400, { fehler: "Dieser Dateityp wird nicht abgelegt." });
-        const inhalt = Buffer.from(String(d.datei || ""), "base64");
+        const inhalt = dateiInhalt(d);
         if (inhalt.length < 100) return antwort(res, 400, { fehler: "Die Datei ist leer." });
-        const text = (x, n = 120) => String(x ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, n);
+        const text = reinerText;
         const wahl = (x, erlaubt) => (erlaubt.includes(x) ? x : "");
         const angaben = {
           lieferant: text(d.lieferant), nummer: text(d.nummer, 40), belegDatum: text(d.belegDatum, 20),
@@ -294,7 +298,7 @@ const server = http.createServer(async (req, res) => {
         };
         // Über Claude auswerten: Die Datei wartet, bis Claude das nächste Mal nachsieht (siehe eingang.js)
         if (d.ueberClaude) {
-          if (!eingang.bereit()) return antwort(res, 400, { fehler: "Dafür muss die Sicherung in Google Drive eingeschaltet sein (Mehr → Sicherung in die Cloud)." });
+          if (!eingang.bereit()) return antwort(res, 400, { fehler: ohneCloud });
           Object.assign(angaben, { wartet: { art: d.art === "plan" ? "plan" : "angebot", hinweis: text(d.hinweis, 500), seit: new Date().toISOString() }, nichtAuswertbar: "" });
           setTimeout(eingang.abholen, 500);
         }
@@ -319,10 +323,34 @@ const server = http.createServer(async (req, res) => {
         return antwort(res, 400, { fehler: String(e.message || e) });
       }
     }
+    // Altes Angebot oder Baukonzession für Claude vormerken (noch ohne Baustelle; Diktate legt die App selbst an)
+    if (url.pathname === "/api/auftrag/neu" && req.method === "POST") {
+      try {
+        const d = JSON.parse((await body(req)).toString("utf8"));
+        if (!eingang.bereit()) return antwort(res, 400, { fehler: ohneCloud });
+        if (!["eigenes-angebot", "konzession"].includes(d.art)) return antwort(res, 400, { fehler: "Unbekannter Auftrag" });
+        const teile = (Array.isArray(d.dateien) ? d.dateien : []).map((x) => ({ name: reinerText(x.name), mime: x.mime, endung: ENDUNG[x.mime], inhalt: dateiInhalt(x) }));
+        if (!teile.length || teile.length > 10) return antwort(res, 400, { fehler: "Bitte 1 bis 10 Dateien." });
+        if (teile.some((x) => !x.endung)) return antwort(res, 400, { fehler: "Bitte ein Foto (JPG/PNG) oder ein PDF verwenden." });
+        if (teile.some((x) => x.inhalt.length < 100)) return antwort(res, 400, { fehler: "Die Datei ist leer." });
+        const ordnerDateien = path.join(DATEN_ORDNER, "dateien");
+        fs.mkdirSync(ordnerDateien, { recursive: true });
+        const dateien = teile.map((x) => {
+          const id = require("crypto").randomBytes(16).toString("hex");
+          fs.writeFileSync(path.join(ordnerDateien, `${id}.${x.endung}`), x.inhalt);
+          return { id, name: x.name, mime: x.mime };
+        });
+        const rec = neuerDatensatz({ typ: "auftrag", art: d.art, stand: "wartet", seit: new Date().toISOString(), name: reinerText(d.name) || dateien[0].name, baustelleId: ID_OK.test(d.baustelleId || "") ? d.baustelleId : "", dateien });
+        setTimeout(eingang.abholen, 500);
+        return antwort(res, 200, { ok: true, id: rec.id });
+      } catch (e) {
+        return antwort(res, 400, { fehler: String(e.message || e) });
+      }
+    }
     const datei = /^\/api\/datei\/([a-f0-9]{32})$/.exec(url.pathname);
     if (datei) {
       const pfad = mail.dateiPfad(datei[1]);
-      const rec = bestand.records[datei[1]];
+      const rec = bestand.records[datei[1]] || Object.values(bestand.records).filter((r) => r.typ === "auftrag").flatMap((r) => r.dateien || []).find((x) => x.id === datei[1]);
       if (!pfad || !rec) return antwort(res, 404, { fehler: "Datei nicht vorhanden" });
       res.writeHead(200, {
         "Content-Type": rec.mime || "application/octet-stream", "Cache-Control": "no-store",
@@ -331,28 +359,10 @@ const server = http.createServer(async (req, res) => {
       return fs.createReadStream(pfad).pipe(res);
     }
 
-    // ---------- KI-Assistent ----------
-    if (url.pathname === "/api/ki/status") return antwort(res, 200, { ...ki.status(), claude: eingang.bereit() });
-    if (url.pathname === "/api/ki/schluessel" && req.method === "POST") {
-      try {
-        ki.schluesselSpeichern(JSON.parse((await body(req)).toString("utf8")).apiKey);
-        return antwort(res, 200, ki.status());
-      } catch (e) {
-        return antwort(res, 400, { fehler: e.message });
-      }
-    }
-    const kiAuftrag = { "/api/ki/plan": ki.planAuslesen, "/api/ki/angebot": ki.angebotAuslesen, "/api/ki/eigenes-angebot": ki.eigenesAngebotAuslesen, "/api/ki/konzession": ki.konzessionAuslesen, "/api/ki/diktat": ki.diktatAuswerten }[url.pathname];
-    if (kiAuftrag && req.method === "POST") {
-      try {
-        const daten = JSON.parse((await body(req)).toString("utf8"));
-        console.log(`${new Date().toLocaleTimeString("de-DE")}  KI-Auswertung gestartet (${url.pathname.split("/").pop()}, ${Math.round((daten.datei || "").length / 1365)} KB)`);
-        return antwort(res, 200, await kiAuftrag(daten));
-      } catch (e) {
-        if (e instanceof ki.KiFehler) return antwort(res, e.status, { fehler: e.message });
-        console.error("KI-Fehler:", e);
-        return antwort(res, 500, { fehler: "Unerwarteter Fehler bei der KI-Auswertung." });
-      }
-    }
+    // ---------- Auswerten über Claude ----------
+    // paket/schluessel nur noch für ältere App-Stände auf dem Handy: die nehmen dann den Weg über Claude
+    if (url.pathname === "/api/ki/status") return antwort(res, 200, { claude: eingang.bereit(), paket: true, schluessel: false, auswertung: eingang.status() });
+    if (url.pathname.startsWith("/api/ki/")) return antwort(res, 410, { fehler: "Ausgewertet wird jetzt nur noch über Claude. Bitte die App einmal schließen und neu öffnen." });
 
     const foto = /^\/api\/foto\/([^/]+)$/.exec(url.pathname);
     if (foto) {
@@ -397,7 +407,7 @@ cloud.init({
   // Für das Lebenszeichen: nur Zustände, keine Inhalte
   zustand: () => {
     const m = mail.status(), u = update.status();
-    return { mail: m.eingang === "aus" ? "aus" : (m.aktiv ? m.fehler : m.claude.fehler) ? "fehler" : "ok", version: u.installiert?.datum || null, updateDa: u.verfuegbar };
+    return { mail: m.eingang === "aus" ? "aus" : m.claude.fehler ? "fehler" : "ok", version: u.installiert?.datum || null, updateDa: u.verfuegbar };
   },
 });
 update.init({ wurzel: __dirname, datenOrdner: DATEN_ORDNER, vorBeenden: () => { if (speichernGeplant) jetztSpeichern(); } });
@@ -426,8 +436,6 @@ server.listen(PORT, "0.0.0.0", () => {
   for (const a of adressen) console.log(`  Im Heimnetz (Handy):  http://${a}:${PORT}`);
   console.log(`\n  Daten liegen in:      ${DATEN_ORDNER}`);
   console.log(PASSWORT ? "  Passwortschutz:       an" : "  Passwortschutz:       aus (optional: PASSWORT=... setzen)");
-  const k = ki.status();
-  console.log(`  KI-Assistent:         ${!k.paket ? "Paket fehlt (npm install)" : k.schluessel ? "bereit" : "kein API-Schlüssel (in der App unter Mehr → KI-Assistent eintragen)"}`);
   const m = mail.status();
   const cs = cloud.status();
   console.log(`  Cloud-Sicherung:      ${cs.aktiv ? cs.ordner : "aus"}`);
@@ -435,7 +443,8 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`  PDF-Ablage:           ${pd.bereit ? "bereit (" + pd.browser + ")" : "kein Edge/Chrome gefunden"}`);
   const o = ordner.status();
   console.log(`  Kundenordner:         ${o.aktiv ? o.wurzel : "aus"}`);
-  console.log(`  E-Mail-Eingang:       ${!m.paket ? "Paket fehlt (npm install)" : m.aktiv ? "an (" + m.email + ", alle 5 Minuten)" : m.eingang === "claude" ? "über Claude (Google Drive)" : "aus"}`);
+  console.log(`  Über Claude:          ${eingang.bereit() ? "bereit (Google Drive)" : "aus – Sicherung in Google Drive einschalten"}`);
+  console.log(`  E-Mail-Eingang:       ${m.eingang === "claude" ? "über Claude" : "aus"}${m.paket ? "" : " (Paket zum Senden fehlt: npm install)"}`);
   const u = update.status();
   console.log(`  Version:              ${u.installiert ? new Date(u.installiert.datum).toLocaleDateString("de-DE") + " – " + u.installiert.nachricht.slice(0, 60) : "unbekannt"}`);
   console.log("\n  Fenster offen lassen. Beenden mit Strg+C.\n");

@@ -239,8 +239,9 @@ h2 { display: flex; align-items: center; justify-content: space-between; gap: 8p
 
 /* ---------- E-Mail-Eingang ---------- */
 .zu-pruefen { margin-bottom: 12px; border-color: var(--orange); background: color-mix(in srgb, var(--orange) 8%, var(--karte)); }
-.zu-pruefen .vorschlag { padding: 8px 0; border-top: 1px solid var(--linie); align-items: center; }
-.zu-pruefen .knoepfe { display: inline-flex; gap: 6px; flex-shrink: 0; }
+.zu-pruefen .vorschlag, .vorgemerkt .vorschlag { padding: 8px 0; border-top: 1px solid var(--linie); align-items: center; }
+.vorgemerkt { margin-bottom: 12px; }
+.zu-pruefen .knoepfe, .vorgemerkt .knoepfe { display: inline-flex; gap: 6px; flex-shrink: 0; }
 .kennzahlen .neu-mail { color: var(--orange); font-weight: 600; }
 .eintrag.datei { cursor: pointer; }
 .mail-verlauf { margin: 4px 0 0; padding-left: 18px; font-size: 13px; }
