@@ -55,7 +55,7 @@ function init({ datenOrdner, neuerDatensatz, aendern, alle, cloudOrdner }) {
   setTimeout(pruefen, 15000);
   setInterval(pruefen, INTERVALL);
   eingang.init({
-    datenOrdner, alle, cloudOrdner, ablegen: ausClaude,
+    datenOrdner, alle, cloudOrdner, ablegen: ausClaude, dateiPfad, ergebnisAblegen,
     mailKonfig: () => { const k = konfig(); return { eingang: eingangsWeg(k), eigeneFirma: firmenName(), lieferanten: lieferanten(k) }; },
     melden: (eintrag) => { const k = konfig(); verlauf(k, eintrag); konfigSpeichern(k); },
   });
@@ -265,6 +265,31 @@ async function verarbeiten(source, k) {
   return true;
 }
 
+// Nur auf Material dieser Baustelle verweisen und nur Arbeiten aus der eigenen Preisliste vorschlagen
+function nurBekanntes(daten, baustelleId) {
+  const da = new Set(ki.materialAufBaustelle(api.alle(), baustelleId).map((m) => m.id));
+  const arbeiten = new Set(ki.arbeitenAusPreisliste(api.alle()).map((x) => x.name));
+  return {
+    ...daten,
+    positionen: daten.positionen.map((x) => (da.has(x.bezug) ? x : { ...x, bezug: null })),
+    arbeiten: daten.arbeiten.filter((x) => arbeiten.has(x.name)),
+  };
+}
+
+const belegAngaben = (daten, lieferantName = "") => ({
+  lieferant: daten.lieferant || lieferantName || "", dokumentart: daten.dokumentart || "", preisart: daten.preisart || "",
+  nummer: daten.angebotsnummer || "", belegDatum: daten.datum || "",
+});
+
+// Ergebnis zu einem Plan oder Beleg, der in der App „über Claude“ eingelesen wurde
+function ergebnisAblegen(datei, { daten, grund }) {
+  const art = datei.wartet.art;
+  if (!daten) { api.aendern(datei.id, { wartet: null, nichtAuswertbar: String(grund).slice(0, 300) }); return; }
+  const sauber = art === "angebot" ? nurBekanntes(daten, datei.baustelleId) : daten;
+  api.neuerDatensatz({ typ: "vorschlag", baustelleId: datei.baustelleId, art, dateiId: datei.id, dateiName: datei.name || "", quelle: "auftrag", daten: sauber });
+  api.aendern(datei.id, { wartet: null, nichtAuswertbar: "", ...(art === "angebot" ? belegAngaben(sauber) : {}) });
+}
+
 // Von Claude fertig ausgewertete Mail (siehe eingang.js) genauso ablegen wie eine selbst ausgewertete
 async function ausClaude(p) {
   const k = konfig();
@@ -276,15 +301,7 @@ async function ausClaude(p) {
     lieferant: lieferanten(k).find((l) => istFremd(absender, [l])) || null, eigeneFirma: firmenName(),
     auslesen: async (a, art, b) => {
       if (!a.daten) throw new Error("nicht auswertbar");
-      if (art !== "angebot") return a.daten;
-      // Nur auf Material dieser Baustelle verweisen und nur Arbeiten aus der eigenen Preisliste vorschlagen
-      const da = new Set(ki.materialAufBaustelle(api.alle(), b.id).map((m) => m.id));
-      const arbeiten = new Set(ki.arbeitenAusPreisliste(api.alle()).map((x) => x.name));
-      return {
-        ...a.daten,
-        positionen: a.daten.positionen.map((x) => (da.has(x.bezug) ? x : { ...x, bezug: null })),
-        arbeiten: a.daten.arbeiten.filter((x) => arbeiten.has(x.name)),
-      };
+      return art === "angebot" ? nurBekanntes(a.daten, b.id) : a.daten;
     },
   }, k);
   konfigSpeichern(k);
@@ -350,7 +367,7 @@ async function ablegen({ von, absender, betreff, datum, text: mailText, anhaenge
       const daten = await auslesen(a, art, b);
       api.neuerDatensatz({ typ: "vorschlag", baustelleId: b.id, art, dateiId: id, dateiName: a.filename || "", daten });
       // Angaben zum Beleg gleich am Anhang merken (Liste „Belege vom Lieferanten“ bei Material und Angebot)
-      if (art === "angebot") api.aendern(id, { lieferant: daten.lieferant || lieferantName || "", dokumentart: daten.dokumentart || "", preisart: daten.preisart || "", nummer: daten.angebotsnummer || "", belegDatum: daten.datum || "" });
+      if (art === "angebot") api.aendern(id, belegAngaben(daten, lieferantName));
       const dokName = { auftragsbestaetigung: "Auftragsbestätigung", lieferschein: "Lieferschein", rechnung: "Rechnung" }[daten.dokumentart] || "Angebot";
       ergebnisse.push(`${a.filename}: ${art === "plan" ? "Plan" : dokName} ausgelesen`);
     } catch (e) {

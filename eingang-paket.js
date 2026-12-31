@@ -6,6 +6,9 @@
 //    node eingang-paket.js anweisungen
 //    node eingang-paket.js packen entwurf.json zielordner
 //
+//    node eingang-paket.js ergebnis entwurf.json zielordner
+//      (zu auftrag-<id>.json aus der App: { id, art, daten } oder { id, art, daten: null, grund })
+//
 //  entwurf.json: { id, von: {name, adresse}, betreff, datum, text, einordnung,
 //                  anhaenge: [{ name, mime, pfad, daten }] }
 //  Ergebnis im Zielordner: die Anhänge und mail-<id>.json. Ausgegeben wird
@@ -15,7 +18,7 @@
 const fs = require("fs");
 const path = require("path");
 const ki = require("./ki");
-const { pruefePaket, sha256, VERSION, ENDUNGEN } = require("./eingang");
+const { pruefePaket, pruefeErgebnis, sha256, VERSION, ENDUNGEN } = require("./eingang");
 
 const [befehl, quelle, ziel] = process.argv.slice(2);
 if (befehl === "anweisungen") {
@@ -49,7 +52,16 @@ if (befehl === "anweisungen") {
     fs.writeFileSync(pfad, x.inhalt);
     console.log([sha256(x.inhalt), x.mime, pfad].join("\t"));
   }
+} else if (befehl === "ergebnis" && quelle && ziel) {
+  const { id, art, daten = null, grund = "" } = JSON.parse(fs.readFileSync(quelle, "utf8"));
+  const ergebnis = { version: VERSION, id, art, daten, grund };
+  const falsch = pruefeErgebnis(ergebnis);
+  if (falsch) { console.error("FEHLER: " + falsch); process.exit(1); }
+  fs.mkdirSync(ziel, { recursive: true });
+  const pfad = path.resolve(ziel, `ergebnis-${id}.json`), inhalt = JSON.stringify(ergebnis, null, 1);
+  fs.writeFileSync(pfad, inhalt);
+  console.log([sha256(inhalt), "application/json", pfad].join("\t"));
 } else {
-  console.error("Aufruf: node eingang-paket.js anweisungen | packen entwurf.json zielordner");
+  console.error("Aufruf: node eingang-paket.js anweisungen | packen entwurf.json zielordner | ergebnis entwurf.json zielordner");
   process.exit(1);
 }

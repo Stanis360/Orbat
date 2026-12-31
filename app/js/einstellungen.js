@@ -145,7 +145,7 @@ const BEREICHE = {
     html: () => `
       <form class="karte form" id="ki-form">
         <p class="klein" id="ki-status">Status wird geprüft …</p>
-        <p class="leise klein">Für Plan auslesen, Lieferscheine und Angebote einlesen und Diktieren. Der E-Mail-Eingang geht auch ohne Schlüssel über Claude.</p>
+        <p class="leise klein">Für Plan auslesen, Lieferscheine und Angebote einlesen und Diktieren. Ohne Schlüssel gehen E-Mail-Eingang, Pläne, Lieferscheine und Angebote auch über Claude (ohne Extrakosten, das Ergebnis kommt später).</p>
         ${hilfe(`Der KI-Assistent nutzt Claude von Anthropic und läuft über deinen Server zu Hause. Dafür brauchst du einen eigenen
           <b>API-Schlüssel</b>: auf <b>console.anthropic.com</b> registrieren, Guthaben aufladen, unter „API Keys“ einen Schlüssel erstellen und hier einfügen.
           Kosten je Auswertung meist wenige Cent. Pläne und Belege werden dafür an Anthropic geschickt.`)}

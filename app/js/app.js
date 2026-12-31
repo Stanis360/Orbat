@@ -197,7 +197,7 @@ function tabInfo(b, ziel) {
   const icon = (d) => (d.mime === "application/pdf" ? ic("file-text") : /^image\//.test(d.mime || "") ? ic("image") : /^text\//.test(d.mime || "") ? ic("file-pen-line") : ic("paperclip"));
   ziel.innerHTML = `
     ${vorschlaege.length ? `<div class="karte zu-pruefen">
-      <b>Aus E-Mail – zu prüfen</b>
+      <b>${vorschlaege.some((v) => v.quelle === "auftrag") ? "Ausgewertet – zu prüfen" : "Aus E-Mail – zu prüfen"}</b>
       <p class="leise klein">Die KI hat diese Anhänge schon ausgewertet. Antippen, prüfen, ändern und übernehmen.</p>
       ${vorschlaege.map((v) => `<div class="zeile vorschlag">
         <span>${v.art === "angebot" ? ic("file-text") + " " + (ki.DOKART[v.daten?.dokumentart] || ki.DOKART.angebot).name : ART[v.art] || v.art}: ${esc(v.dateiName || "")}<small class="leise"> · ${v.art === "plan" ? (v.daten?.raeume?.length || 0) + " Räume" : (v.daten?.positionen?.length || 0) + " Positionen"}</small></span>
@@ -234,7 +234,7 @@ function tabInfo(b, ziel) {
     ${unterschrift.unterschriftenKarte(b)}
     ${dateien.length ? `<h2>Anhänge (${dateien.length})</h2>
     <div class="karte liste-kompakt">${dateien.map((d) => `<div class="zeile datei" data-datei="${d.id}" role="button" tabindex="0">
-      <span class="datei-name">${icon(d)} ${esc(d.name)}<small class="leise">${esc([{ plan: "Plan", angebot: "Beleg vom Lieferanten", altangebot: "Altes Angebot (eingelesen)", konzession: "Baukonzession", dokument: "Dokument" }[d.art], d.quelle && (d.quelle === "eingelesen" ? "eingelesen" : `aus ${d.quelle}`), d.datum && datum(d.datum), d.groesse && Math.round(d.groesse / 1024) + " KB"].filter(Boolean).join(" · "))}${sync.dateienOffline() && sync.dateienDa.has(d.id) ? ` · <span class="auf-geraet" title="Geht auch ohne Verbindung auf">${ic("smartphone")} auf dem Gerät</span>` : ""}</small></span>
+      <span class="datei-name">${icon(d)} ${esc(d.name)}<small class="leise">${esc([{ plan: "Plan", angebot: "Beleg vom Lieferanten", altangebot: "Altes Angebot (eingelesen)", konzession: "Baukonzession", dokument: "Dokument" }[d.art], d.quelle && (d.quelle === "eingelesen" ? "eingelesen" : `aus ${d.quelle}`), d.datum && datum(d.datum), d.groesse && Math.round(d.groesse / 1024) + " KB", d.wartet && "⏳ wartet auf Claude", d.nichtAuswertbar && "⚠ nicht ausgewertet: " + d.nichtAuswertbar].filter(Boolean).join(" · "))}${sync.dateienOffline() && sync.dateienDa.has(d.id) ? ` · <span class="auf-geraet" title="Geht auch ohne Verbindung auf">${ic("smartphone")} auf dem Gerät</span>` : ""}</small></span>
       <button class="mini" data-datei-weg="${d.id}" aria-label="Löschen">${ic("trash-2")}</button>
     </div>`).join("")}</div>` : ""}
     <div class="knopfreihe"><a class="btn" href="#/bericht/${b.id}">${ic("printer")} Bericht / Leistungsnachweis</a>

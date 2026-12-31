@@ -95,6 +95,48 @@ export async function bereitOderErklaeren() {
   return true;
 }
 
+// Wie auswerten? "sofort" (KI-Schlüssel) · "claude" (über das Claude-Abo, Ergebnis kommt später) · null
+async function wegWaehlen() {
+  const s = await status();
+  if (!s?.claude) return (await bereitOderErklaeren()) ? "sofort" : null;
+  if (!s.paket || !s.schluessel) return "claude";
+  return new Promise((fertig) => {
+    let wahl = null;
+    dialog.innerHTML = `<div class="dlg"><h3>Wie auswerten?</h3>
+      <div class="aktionen">
+        <button class="btn primaer breit" data-weg="claude">Über Claude – ohne Extrakosten</button>
+        <button class="btn breit" data-weg="sofort">Sofort – mit KI-Schlüssel</button>
+      </div>
+      <p class="leise klein">Über Claude ist das Ergebnis erst beim nächsten Durchlauf da und liegt dann bei der Baustelle unter Info zum Prüfen. Sofort dauert bis zu 2 Minuten und kostet ein paar Cent.</p>
+      <div class="dlg-knoepfe"><span class="platz"></span><button class="btn" data-zu>Abbrechen</button></div></div>`;
+    dialog.querySelectorAll("[data-weg]").forEach((el) => (el.onclick = () => { wahl = el.dataset.weg; dialog.close(); }));
+    $("[data-zu]", dialog).onclick = () => dialog.close();
+    dialog.onclose = () => { dialog.onclose = null; fertig(wahl); };
+    dialog.showModal();
+  });
+}
+
+const ablageName = (datei, mime) => (mime === "image/jpeg" && !/\.jpe?g$/i.test(datei.name) ? (datei.name || "Foto").replace(/\.[^.]*$/, "") + ".jpg" : datei.name || "Dokument.pdf");
+
+// Datei bei der Baustelle ablegen und für Claude vormerken
+async function anClaude(b, datei, art, hinweis = "") {
+  try {
+    await sync.jetzt(); // damit der Server die Baustelle sicher kennt
+    const v = await vorbereiten(datei);
+    const res = await sync.roh("/api/datei/neu", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...v, baustelleId: b.id, art, name: ablageName(datei, v.mime), hinweis, ueberClaude: true }),
+    }, 120000);
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.fehler || "Fehler " + res.status);
+    await sync.jetzt();
+    neuZeichnen();
+    alert("Vorgemerkt. Claude wertet das Dokument beim nächsten Durchlauf aus. Danach liegt es bei der Baustelle unter Info zum Prüfen.");
+  } catch (e) {
+    alert("Das Dokument konnte nicht vorgemerkt werden: " + e.message);
+  }
+}
+
 // ablage: bekommt die vorbereitete Datei (zum späteren Ablegen bei der Baustelle)
 export async function auswerten(pfad, datei, extra = {}, ablage = null, titel = "") {
   const w = warten(titel || (pfad.endsWith("plan") ? "Plan wird ausgelesen …" : "Dokument wird eingelesen …"));
@@ -255,10 +297,12 @@ function arbeitBlock(b, vorschlaege, { tipp, leer, ohneListe, zusatz = "" }) {
 //  Plan auslesen → Maße (Boden, Wände, Umfang)
 // =====================================================================
 export async function planAuslesen(b) {
-  if (!(await bereitOderErklaeren())) return;
+  const weg = await wegWaehlen();
+  if (!weg) return;
   const datei = await dateiWaehlen("image/*,application/pdf");
   if (!datei) return;
   const hinweis = prompt("Optional: Hinweis für die Auswertung (z.B. „nur Bad und WC“, „Maße in cm“). Sonst einfach OK.", "") || "";
+  if (weg === "claude") return anClaude(b, datei, "plan", hinweis);
   const erg = await auswerten("/api/ki/plan", datei, { hinweis });
   if (!erg) return;
   if (!erg.raeume?.length) { alert("Im Plan wurden keine Räume erkannt." + (erg.hinweise ? "\n\n" + erg.hinweise : "")); return; }
@@ -452,9 +496,11 @@ function planVorschau(b, erg, { fertig } = {}) {
 //  Lieferschein / Angebot / Rechnung vom Lieferanten einlesen → Material
 // =====================================================================
 export async function angebotEinlesen(b) {
-  if (!(await bereitOderErklaeren())) return;
+  const weg = await wegWaehlen();
+  if (!weg) return;
   const datei = await dateiWaehlen("application/pdf,image/*");
   if (!datei) return;
+  if (weg === "claude") return anClaude(b, datei, "angebot");
   // Mitschicken: die Arbeiten aus der Preisliste (für passende Arbeit) und das Material,
   // das schon auf der Baustelle steht (damit nichts doppelt eingetragen wird)
   // Die eigene Firma hilft der KI zu erkennen, ob die Preise für dich (netto) oder für den Kunden sind
@@ -467,7 +513,7 @@ export async function angebotEinlesen(b) {
   if (!erg) return;
   if (!erg.positionen?.length) { alert("Im Dokument wurden keine Positionen erkannt." + (erg.hinweise ? "\n\n" + erg.hinweise : "")); return; }
   // Das Dokument selbst kommt beim Übernehmen zur Baustelle (Fotos als JPEG)
-  const name = ablage.mime === "image/jpeg" && !/\.jpe?g$/i.test(datei.name) ? (datei.name || "Foto").replace(/\.[^.]*$/, "") + ".jpg" : datei.name || "Beleg.pdf";
+  const name = ablageName(datei, ablage.mime);
   angebotVorschau(b, erg, { beleg: { datei: ablage.datei, mime: ablage.mime, name, original: datei } });
 }
 
@@ -991,7 +1037,7 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
 }
 
 // =====================================================================
-//  Vorschläge aus dem E-Mail-Eingang (vom Server schon ausgewertet)
+//  Vorschläge aus dem E-Mail-Eingang oder über Claude (vom Server schon ausgewertet)
 // =====================================================================
 export function vorschlagPruefen(b, v) {
   const fertig = () => store.loeschen(v.id);
