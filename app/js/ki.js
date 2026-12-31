@@ -1,7 +1,7 @@
 import { ic } from "./icons.js";
-// KI-Assistent: Plan auslesen (Maße) und Lieferschein/Angebot/Rechnung einlesen (Material).
-// Die eigentliche Auswertung macht der Server zu Hause (Claude); hier: Datei
-// auswählen, hochschicken und das Ergebnis zum Prüfen und Übernehmen anzeigen.
+// Auswerten über Claude: Plan auslesen (Maße) und Lieferschein/Angebot/Rechnung einlesen (Material).
+// Hier wird die Datei ausgewählt und für Claude vorgemerkt (geplante Aufgabe im Claude-Abo, ohne
+// Extrakosten). Das Ergebnis kommt beim nächsten Durchlauf und wird hier geprüft und übernommen.
 import * as store from "./store.js";
 import * as sync from "./sync.js";
 import * as preise from "./preise.js";
@@ -25,15 +25,6 @@ export async function status() {
   } catch {
     return null;
   }
-}
-
-export async function schluesselSpeichern(apiKey) {
-  const res = await sync.roh("/api/ki/schluessel", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ apiKey }),
-  }, 15000);
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(j.fehler || "Fehler " + res.status);
-  return j;
 }
 
 // ---------- Hilfen ----------
@@ -75,87 +66,76 @@ export async function vorbereiten(datei) {
 
 function warten(text) {
   dialog.innerHTML = `<div class="dlg ki-warten"><div class="kreisel"></div><h3>${esc(text)}</h3>
-    <p class="leise klein">Das dauert meist 20 Sekunden bis 2 Minuten. Die App kann offen bleiben.</p>
-    <div class="dlg-knoepfe"><span class="platz"></span><button class="btn" data-abbrechen>Abbrechen</button></div></div>`;
-  let abgebrochen = false;
-  $("[data-abbrechen]", dialog).onclick = () => { abgebrochen = true; dialog.close(); };
+    </div>`;
   dialog.onclose = null;
   dialog.showModal();
-  return { abgebrochen: () => abgebrochen, schliessen: () => dialog.open && dialog.close() };
+  return () => dialog.open && dialog.close();
 }
+
+export const NAECHSTER_LAUF = "Claude wertet Mo–Sa gegen 6:30, 12:30 und 18:30 Uhr aus. Eilig? In Claude die geplante Aufgabe „Baustellen-Eingang“ von Hand starten.";
 
 export async function bereitOderErklaeren() {
   const s = await status();
-  if (!s) { alert("Der Server zu Hause ist gerade nicht erreichbar. Der KI-Assistent läuft über den Server – bitte später noch einmal (PC an, Tailscale/WLAN verbunden)."); return false; }
-  if (!s.paket) { alert("Auf dem PC fehlt noch das KI-Paket. Bitte den Server einmal mit start-windows.bat neu starten (der PC braucht dafür Internet)."); return false; }
-  if (!s.schluessel) {
-    if (confirm("Für den KI-Assistenten braucht es einen API-Schlüssel von Anthropic. Jetzt in den Einstellungen eintragen?")) location.hash = "#/einstellungen/ki";
+  if (!s) { alert("Der Server zu Hause ist gerade nicht erreichbar. Bitte später noch einmal (PC an, Tailscale/WLAN verbunden)."); return false; }
+  if (!s.claude) {
+    if (confirm("Zum Auswerten über Claude muss die Sicherung in Google Drive eingeschaltet sein. Jetzt in den Einstellungen einschalten?")) location.hash = "#/einstellungen/cloud";
     return false;
   }
   return true;
 }
 
-// Wie auswerten? "sofort" (KI-Schlüssel) · "claude" (über das Claude-Abo, Ergebnis kommt später) · null
-async function wegWaehlen() {
-  const s = await status();
-  if (!s?.claude) return (await bereitOderErklaeren()) ? "sofort" : null;
-  if (!s.paket || !s.schluessel) return "claude";
-  return new Promise((fertig) => {
-    let wahl = null;
-    dialog.innerHTML = `<div class="dlg"><h3>Wie auswerten?</h3>
-      <div class="aktionen">
-        <button class="btn primaer breit" data-weg="claude">Über Claude – ohne Extrakosten</button>
-        <button class="btn breit" data-weg="sofort">Sofort – mit KI-Schlüssel</button>
-      </div>
-      <p class="leise klein">Über Claude ist das Ergebnis erst beim nächsten Durchlauf da und liegt dann bei der Baustelle unter Info zum Prüfen. Sofort dauert bis zu 2 Minuten und kostet ein paar Cent.</p>
-      <div class="dlg-knoepfe"><span class="platz"></span><button class="btn" data-zu>Abbrechen</button></div></div>`;
-    dialog.querySelectorAll("[data-weg]").forEach((el) => (el.onclick = () => { wahl = el.dataset.weg; dialog.close(); }));
-    $("[data-zu]", dialog).onclick = () => dialog.close();
-    dialog.onclose = () => { dialog.onclose = null; fertig(wahl); };
-    dialog.showModal();
-  });
-}
-
 const ablageName = (datei, mime) => (mime === "image/jpeg" && !/\.jpe?g$/i.test(datei.name) ? (datei.name || "Foto").replace(/\.[^.]*$/, "") + ".jpg" : datei.name || "Dokument.pdf");
+
+async function senden(pfad, daten) {
+  const res = await sync.roh(pfad, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(daten) }, 5 * 60 * 1000);
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(j.fehler || "Fehler " + res.status);
+  return j;
+}
+const warum = (e) => (e.message === "Failed to fetch" || e.name === "AbortError" ? "Der Server zu Hause ist gerade nicht erreichbar." : e.message);
 
 // Datei bei der Baustelle ablegen und für Claude vormerken
 async function anClaude(b, datei, art, hinweis = "") {
+  const schliessen = warten("Wird vorgemerkt …");
   try {
     await sync.jetzt(); // damit der Server die Baustelle sicher kennt
     const v = await vorbereiten(datei);
-    const res = await sync.roh("/api/datei/neu", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...v, baustelleId: b.id, art, name: ablageName(datei, v.mime), hinweis, ueberClaude: true }),
-    }, 120000);
-    const j = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(j.fehler || "Fehler " + res.status);
+    await senden("/api/datei/neu", { ...v, baustelleId: b.id, art, name: ablageName(datei, v.mime), hinweis, ueberClaude: true });
     await sync.jetzt();
+    schliessen();
     neuZeichnen();
-    alert("Vorgemerkt. Claude wertet das Dokument beim nächsten Durchlauf aus. Danach liegt es bei der Baustelle unter Info zum Prüfen.");
+    alert("Vorgemerkt. Das Ergebnis liegt nach dem nächsten Durchlauf bei der Baustelle unter Info zum Prüfen.\n\n" + NAECHSTER_LAUF);
   } catch (e) {
-    alert("Das Dokument konnte nicht vorgemerkt werden: " + e.message);
+    schliessen();
+    alert("Das Dokument konnte nicht vorgemerkt werden: " + warum(e));
   }
 }
 
-// ablage: bekommt die vorbereitete Datei (zum späteren Ablegen bei der Baustelle)
-export async function auswerten(pfad, datei, extra = {}, ablage = null, titel = "") {
-  const w = warten(titel || (pfad.endsWith("plan") ? "Plan wird ausgelesen …" : "Dokument wird eingelesen …"));
+// Alte Angebote und Baukonzessionen vormerken – die Baustelle steht erst nach dem Auswerten fest.
+// auftraege: [{ dateien: [File | { ausDatei, name, mime }], name, baustelleId }], je Eintrag ein Dokument
+export async function vormerken(art, auftraege) {
+  const schliessen = warten(auftraege.length > 1 ? `${auftraege.length} Dokumente werden vorgemerkt …` : "Wird vorgemerkt …");
+  let fertig = 0;
   try {
-    const vorbereitet = await vorbereiten(datei);
-    if (ablage) Object.assign(ablage, vorbereitet);
-    const daten = { ...vorbereitet, ...extra };
-    const res = await sync.roh(pfad, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(daten) }, 6 * 60 * 1000);
-    const j = await res.json().catch(() => ({}));
-    if (w.abgebrochen()) return null;
-    w.schliessen();
-    if (!res.ok) { alert(j.fehler || "Die Auswertung hat nicht geklappt (Fehler " + res.status + ")."); return null; }
-    return j;
+    for (const a of auftraege) {
+      const dateien = [];
+      for (const d of a.dateien) {
+        if (d.ausDatei) { dateien.push(d); continue; }
+        const v = await vorbereiten(d);
+        dateien.push({ ...v, name: ablageName(d, v.mime) });
+      }
+      await senden("/api/auftrag/neu", { art, name: a.name || dateien[0].name, baustelleId: a.baustelleId || "", dateien });
+      fertig++;
+    }
   } catch (e) {
-    if (w.abgebrochen()) return null;
-    w.schliessen();
-    alert(e.name === "AbortError" ? "Die Auswertung hat zu lange gedauert. Bitte noch einmal versuchen." : "Die Datei konnte nicht gesendet werden: " + e.message);
-    return null;
+    schliessen();
+    alert((fertig ? `${fertig} von ${auftraege.length} vorgemerkt, dann ging es nicht weiter: ` : "Das Dokument konnte nicht vorgemerkt werden: ") + warum(e));
   }
+  schliessen();
+  if (!fertig) return;
+  await sync.jetzt().catch(() => {});
+  neuZeichnen();
+  if (fertig === auftraege.length) alert(`${fertig > 1 ? fertig + " Dokumente vorgemerkt" : "Vorgemerkt"}. Das Ergebnis steht nach dem nächsten Durchlauf oben auf der Startseite zum Prüfen.\n\n${NAECHSTER_LAUF}`);
 }
 
 // =====================================================================
@@ -297,16 +277,11 @@ function arbeitBlock(b, vorschlaege, { tipp, leer, ohneListe, zusatz = "" }) {
 //  Plan auslesen → Maße (Boden, Wände, Umfang)
 // =====================================================================
 export async function planAuslesen(b) {
-  const weg = await wegWaehlen();
-  if (!weg) return;
+  if (!(await bereitOderErklaeren())) return;
   const datei = await dateiWaehlen("image/*,application/pdf");
   if (!datei) return;
   const hinweis = prompt("Optional: Hinweis für die Auswertung (z.B. „nur Bad und WC“, „Maße in cm“). Sonst einfach OK.", "") || "";
-  if (weg === "claude") return anClaude(b, datei, "plan", hinweis);
-  const erg = await auswerten("/api/ki/plan", datei, { hinweis });
-  if (!erg) return;
-  if (!erg.raeume?.length) { alert("Im Plan wurden keine Räume erkannt." + (erg.hinweise ? "\n\n" + erg.hinweise : "")); return; }
-  planVorschau(b, erg);
+  await anClaude(b, datei, "plan", hinweis);
 }
 
 // Am Raumnamen erkennen, falls die KI es nicht sagt (z.B. bei älteren Vorschlägen)
@@ -496,25 +471,10 @@ function planVorschau(b, erg, { fertig } = {}) {
 //  Lieferschein / Angebot / Rechnung vom Lieferanten einlesen → Material
 // =====================================================================
 export async function angebotEinlesen(b) {
-  const weg = await wegWaehlen();
-  if (!weg) return;
+  if (!(await bereitOderErklaeren())) return;
   const datei = await dateiWaehlen("application/pdf,image/*");
   if (!datei) return;
-  if (weg === "claude") return anClaude(b, datei, "angebot");
-  // Mitschicken: die Arbeiten aus der Preisliste (für passende Arbeit) und das Material,
-  // das schon auf der Baustelle steht (damit nichts doppelt eingetragen wird)
-  // Die eigene Firma hilft der KI zu erkennen, ob die Preise für dich (netto) oder für den Kunden sind
-  const ablage = {};
-  const erg = await auswerten("/api/ki/angebot", datei, {
-    arbeiten: preisArbeiten().map((a) => ({ name: a.name, einheit: a.einheit || "", kategorie: a.kategorie || "" })),
-    vorhanden: materialAufBaustelle(b).map((m) => ({ id: m.id, bezeichnung: m.bezeichnung, menge: m.menge, einheit: m.einheit, status: mStatus(m) })),
-    firma: store.get("firma")?.name || "",
-  }, ablage);
-  if (!erg) return;
-  if (!erg.positionen?.length) { alert("Im Dokument wurden keine Positionen erkannt." + (erg.hinweise ? "\n\n" + erg.hinweise : "")); return; }
-  // Das Dokument selbst kommt beim Übernehmen zur Baustelle (Fotos als JPEG)
-  const name = ablageName(datei, ablage.mime);
-  angebotVorschau(b, erg, { beleg: { datei: ablage.datei, mime: ablage.mime, name, original: datei } });
+  await anClaude(b, datei, "angebot");
 }
 
 const dokArt = (erg) => DOKART[erg.dokumentart] || DOKART.angebot; // ältere Vorschläge kennen nur Angebote
@@ -569,7 +529,7 @@ function gleicheFirma(a, b) {
   return A.includes(B[0]) && (gleich >= 2 || B.length === 1);
 }
 
-// beleg: { dateiId } (aus dem E-Mail-Eingang, liegt schon auf dem Server) oder { datei, mime, name, original } (gerade eingelesen)
+// beleg: { dateiId } – das Dokument liegt schon bei der Baustelle
 function angebotVorschau(b, erg, { fertig, beleg } = {}) {
   const lieferant = erg.lieferant || "Lieferant";
   const dok = dokArt(erg);
@@ -706,7 +666,7 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
       ${erg.hinweise ? `<p class="hinweisbox klein">${esc(erg.hinweise)}</p>` : ""}
       ${eigeneFirma ? `<div class="warnbox klein" data-eigen><b>Das ist dein eigenes Angebot</b> („${esc(lieferant)}“), kein Angebot vom Lieferanten.
         Darum ist unten nichts angehakt – sonst stünden deine Kundenpreise als Einkauf drin.
-        ${beleg?.original ? `<button type="button" class="btn klein-btn" data-als-eigen>${ic("file-text")} Als eigenes altes Angebot einlesen</button>` : "Lies es über „" + ic("file-text") + " Alte Angebote einlesen“ (Startseite) ein."}</div>` : ""}
+        ${beleg ? `<button type="button" class="btn klein-btn" data-als-eigen>${ic("file-text")} Als eigenes altes Angebot einlesen</button>` : "Lies es über „" + ic("file-text") + " Alte Angebote einlesen“ (Startseite) ein."}</div>` : ""}
       ${istNetto ? `<p class="warnbox klein" data-ist-netto>Die Preise hier liegen <b>unter</b> den Kundenpreisen, die schon auf der Baustelle stehen
         (${tiefer.length} von ${vgl.length} gleichen Positionen) – das ist also <b>dein Einkauf</b>. Darum ist „${esc(PREISART.netto.name)}“ gewählt; deine Kundenpreise bleiben.</p>` : ""}
       ${frueher ? `<label class="warnbox klein feld check" data-frueher><input type="checkbox" name="frueherNetto" ${frueher.an ? "checked" : ""}>
@@ -897,43 +857,17 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
   $("[data-abbrechen]", form).onclick = () => dialog.close();
   form.querySelector("[data-als-eigen]")?.addEventListener("click", async () => {
     dialog.close();
-    const { einlesen } = await import("./altangebot.js");
-    einlesen({ vorgabe: b.id, dateien: [beleg.original], fertig: (id) => { location.hash = `#/dok/${id}/angebot`; } });
+    const d = store.get(beleg.dateiId);
+    if (d && (await bereitOderErklaeren())) vormerken("eigenes-angebot", [{ baustelleId: b.id, dateien: [{ ausDatei: d.id, name: d.name, mime: d.mime }] }]);
   });
   form.querySelector("[data-original]")?.addEventListener("click", () => {
-    if (beleg.dateiId) return dateiOeffnen(store.get(beleg.dateiId), { neuerTab: true });
-    const url = URL.createObjectURL(beleg.original);
-    window.open(url, "_blank");
-    setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+    dateiOeffnen(store.get(beleg.dateiId), { neuerTab: true });
   });
 
-  // Das Dokument selbst bei der Baustelle ablegen (aus dem E-Mail-Eingang liegt es schon dort)
-  const belegName = (a) => {
-    if (!a.lieferant) return "";
-    const endung = (beleg.name.match(/\.[a-z0-9]{2,4}$/i) || [""])[0];
-    return [a.lieferant, dok.name, a.nummer, mitPreisart && PREISART[a.preisart]?.kurz].filter(Boolean).join(" ").replace(/[\\/:*?"<>|]/g, "-") + endung;
-  };
-  const belegAblegen = async (art) => {
-    const angaben = { lieferant: erg.lieferant || "", dokumentart: erg.dokumentart || "angebot", preisart: mitPreisart ? art : "netto", nummer: erg.angebotsnummer || "", belegDatum: erg.datum || "" };
-    try {
-      if (beleg?.dateiId) {
-        const d = store.get(beleg.dateiId);
-        if (d) await store.speichern({ ...d, ...angaben });
-      } else if (beleg?.datei) {
-        await sync.jetzt(); // damit der Server die (evtl. ganz neue) Baustelle schon kennt
-        const res = await sync.roh("/api/datei/neu", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          // Sprechender Dateiname (auch im Kundenordner auf dem PC), z.B. „Innerhofer AG Angebot AN-4712 Listenpreis.pdf“
-          body: JSON.stringify({ baustelleId: b.id, name: belegName(angaben) || beleg.name, mime: beleg.mime, datei: beleg.datei, ...angaben }),
-        }, 120000);
-        const j = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(j.fehler || "Fehler " + res.status);
-        sync.bald();
-      }
-    } catch (e) {
-      alert("Das Dokument selbst konnte nicht bei der Baustelle abgelegt werden – " +
-        (e.message === "Failed to fetch" || e.name === "AbortError" ? "der Server zu Hause ist gerade nicht erreichbar." : e.message) + "\n\nDie Positionen sind trotzdem übernommen.");
-    }
+  // Angaben zum Beleg an der Datei merken (Liste „Belege vom Lieferanten“)
+  const belegMerken = async (art) => {
+    const d = beleg && store.get(beleg.dateiId);
+    if (d) await store.speichern({ ...d, lieferant: erg.lieferant || "", dokumentart: erg.dokumentart || "angebot", preisart: mitPreisart ? art : "netto", nummer: erg.angebotsnummer || "", belegDatum: erg.datum || "" });
   };
   let laeuft = false;
   form.onsubmit = async (e) => {
@@ -950,7 +884,7 @@ function angebotVorschau(b, erg, { fertig, beleg } = {}) {
       const knopf = form.querySelector("button[type=submit]");
       knopf.disabled = true;
       knopf.textContent = "Speichert …";
-      await belegAblegen(art);
+      await belegMerken(art);
       dialog.close();
       await fertig?.();
       neuZeichnen();

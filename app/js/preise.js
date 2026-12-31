@@ -87,7 +87,7 @@ export function tabMaterial(b, ziel) {
     <div class="aktionen">
       <button class="btn primaer" id="auswahl">${ic("clipboard-list")} Aus Preisliste</button>
       <button class="btn" id="frei">＋ Freie Eingabe</button>
-      <button class="btn breit" id="ki-angebot" title="Foto oder PDF von Lieferschein, Rechnung oder Angebot des Lieferanten einlesen (KI)">${ic("file-text")} Lieferschein / Angebot einlesen</button>
+      <button class="btn breit" id="ki-angebot" title="Foto oder PDF von Lieferschein, Rechnung oder Angebot des Lieferanten einlesen">${ic("file-text")} Lieferschein / Angebot einlesen</button>
     </div>
     ${belegeKarte(b)}
     <div class="filter">

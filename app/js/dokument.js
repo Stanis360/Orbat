@@ -370,7 +370,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   const masseRein = $("#masse-rein");
   if (masseRein) masseRein.onclick = () => insAngebot(store.get(id), { fertig: () => ansicht(kopf, inhalt, id, art) });
   const altRein = $("#alt-rein");
-  if (altRein) altRein.onclick = () => altangebot.einlesen({ vorgabe: id, fertig: (neu) => (neu === id ? ansicht(kopf, inhalt, id, art) : (location.hash = `#/dok/${neu}/angebot`)) });
+  if (altRein) altRein.onclick = () => altangebot.einlesen({ vorgabe: id });
   $("#dok-optionen").ontoggle = (e) => store.setMeta("dokOptionen", e.target.open);
 
   const form = $("#dok-form");
@@ -420,7 +420,7 @@ export function ansicht(kopf, inhalt, id, art = "angebot") {
   $("#sb-daten")?.addEventListener("click", (e) => { e.preventDefault(); $("#kunde").click(); });
   $("#kunde-fehlt")?.addEventListener("click", (e) => { e.preventDefault(); $("#kunde").click(); });
   $("#kunde").onclick = () => kundeBearbeiten(store.get(id)).then(() => ansicht(kopf, inhalt, id, art));
-  const konzEinlesen = () => konzession.einlesen({ baustelleId: id, fertig: () => ansicht(kopf, inhalt, id, art) });
+  const konzEinlesen = () => konzession.einlesen({ baustelleId: id });
   $("#konzession-einlesen")?.addEventListener("click", konzEinlesen);
   $("#konzession-rein")?.addEventListener("click", konzEinlesen);
   // Nummer und Datum beim ersten Drucken/Ablegen festhalten und den Zähler weiterzählen

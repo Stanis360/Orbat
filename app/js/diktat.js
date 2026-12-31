@@ -1,11 +1,12 @@
 import { ic } from "./icons.js";
 // Diktieren: gesprochene Notizen → neue Baustelle/Kundendaten, Steckbrief, Stunden, Material & Arbeiten, Maße, Notiz
-// (über den KI-Assistenten auf dem Server). Nichts wird gespeichert, bevor die Vorschau bestätigt ist.
+// Das Sprechen wird sofort zu Text (Spracherkennung des Browsers oder der Handy-Tastatur, ohne KI). Der Text wird
+// für Claude vorgemerkt, auch ohne Verbindung; einsortiert ist er nach dem nächsten Durchlauf.
+// Nichts wird eingetragen, bevor die Vorschau (Startseite → „Zu prüfen“) bestätigt ist.
 import * as store from "./store.js";
-import * as sync from "./sync.js";
 import * as preise from "./preise.js";
 import * as ki from "./ki.js";
-import { $, esc, zahl, fmt, euro, heute, datum, dialog } from "./ui.js";
+import { $, esc, zahl, euro, datum, dialog } from "./ui.js";
 
 const ENTWURF = "diktatEntwurf";
 const lesen = (k) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
@@ -16,13 +17,13 @@ const BFELDER = [["name", "Bezeichnung"], ["kunde", "Kunde"], ["telefon", "Telef
 const SFELDER = [["fugenfarbe", "Fugenfarbe"], ["silikonfarbe", "Silikonfarbe"], ["reste", "Reste beim Kunden"], ["notiz", "Für später"]];
 const feldZahl = (n, st = 2) => (n == null || !isFinite(n) ? "" : Number(n).toLocaleString("de-DE", { maximumFractionDigits: st, useGrouping: false }));
 
-export function diktieren(vorgabeId = "", { sofort = false } = {}) {
+export function diktieren(vorgabeId = "", { sofort = false, ersetzt = "", text = "" } = {}) {
   const Erkennung = window.SpeechRecognition || window.webkitSpeechRecognition;
   const b = vorgabeId ? store.get(vorgabeId) : null;
   dialog.innerHTML = `
     <form method="dialog" class="dlg diktat">
       <h3>Diktieren${b ? ` – ${esc(b.name)}` : ""}</h3>
-      <p class="leise klein">Einfach erzählen – alles in einem Rutsch oder Stück für Stück. Vor dem Speichern siehst du alles zum Prüfen.</p>
+      <p class="leise klein">Einfach erzählen – alles in einem Rutsch oder Stück für Stück. Claude sortiert den Text beim nächsten Durchlauf ein, danach prüfst du ihn auf der Startseite.</p>
       <details class="d-beispiele klein"><summary>Was kann ich sagen?</summary><ul>
         <li><b>Neue Baustelle:</b> „Neue Baustelle Bad Huber, Kundin Maria Huber, Weidachstraße 7 in Gais, Telefon 0474 123456, wir fangen am Montag an.“</li>
         <li><b>Stunden, Material, Maße:</b> „Heute bei Huber von 7 bis halb drei, Wand abgedichtet, 3 Sack Kleber verbraucht, 2 Silikon grau bestellen, Bad 3,20 auf 2,50.“</li>
@@ -31,12 +32,12 @@ export function diktieren(vorgabeId = "", { sofort = false } = {}) {
         <li><b>Kundendaten &amp; Status:</b> „Neue Nummer von Huber 347 1234567. Baustelle ist fertig.“</li>
       </ul></details>
       ${Erkennung ? `<button type="button" class="btn mikro" data-mikro>${ic("mic")} Aufnahme starten</button>` : ""}
-      <textarea name="text" rows="7" placeholder="${Erkennung ? "Hier erscheint der Text – oder selbst tippen / das Mikrofon der Tastatur benutzen" : "Tippen oder das Mikrofon der Handy-Tastatur benutzen"}">${esc(lesen(ENTWURF))}</textarea>
+      <textarea name="text" rows="7" placeholder="${Erkennung ? "Hier erscheint der Text – oder selbst tippen / das Mikrofon der Tastatur benutzen" : "Tippen oder das Mikrofon der Handy-Tastatur benutzen"}">${esc(text || lesen(ENTWURF))}</textarea>
       <p class="dlg-info" data-info></p>
       <div class="dlg-knoepfe">
         <button type="button" class="btn" data-leeren>Leeren</button><span class="platz"></span>
         <button type="button" class="btn" data-abbrechen>Abbrechen</button>
-        <button type="submit" class="btn primaer">Auswerten</button>
+        <button type="submit" class="btn primaer">Vormerken</button>
       </div>
     </form>`;
   const form = $("form", dialog);
@@ -87,37 +88,29 @@ export function diktieren(vorgabeId = "", { sofort = false } = {}) {
     stopp();
     const text = form.text.value.trim();
     if (!text) { info.textContent = "Bitte zuerst etwas diktieren oder tippen."; return; }
+    const jetzt = new Date();
+    await store.speichern({
+      typ: "auftrag", art: "diktat", stand: "wartet", seit: jetzt.toISOString(), baustelleId: vorgabeId, text,
+      name: text.replace(/\s+/g, " ").slice(0, 60) + (text.length > 60 ? " …" : ""), person: store.getMeta("name", ""),
+      heute: jetzt.toLocaleDateString("sv-SE") + " (" + jetzt.toLocaleDateString("de-DE", { weekday: "long" }) + ")",
+    });
+    if (ersetzt) await store.loeschen(ersetzt); // „Text ändern“: der alte Auftrag ist damit erledigt
+    merken(ENTWURF, "");
+    dialog.close();
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
     const st = await ki.status();
-    if (!st) { info.textContent = "Der Server zu Hause ist nicht erreichbar. Der Text bleibt gespeichert – später nochmal „Auswerten“."; return; }
-    if (!st.paket || !st.schluessel) { info.textContent = "Der KI-Assistent ist noch nicht eingerichtet (Mehr → KI-Assistent)."; return; }
-    const sende = form.querySelector("button[type=submit]");
-    sende.disabled = true; sende.textContent = "Wertet aus …";
-    info.textContent = "Das dauert meist 10–30 Sekunden.";
-    try {
-      const baustellen = store.liste("baustelle").filter((x) => x.status !== "fertig" || x.id === vorgabeId);
-      const res = await sync.roh("/api/ki/diktat", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text, heute: new Date().toLocaleDateString("sv-SE") + " (" + new Date().toLocaleDateString("de-DE", { weekday: "long" }) + ")", baustelleId: vorgabeId,
-          baustellen: baustellen.map((x) => ({ id: x.id, name: x.name, kunde: x.kunde, adresse: x.adresse })),
-          artikel: store.liste("artikel").map((a) => ({ name: a.name, einheit: a.einheit, art: preise.artikelArt(a) })),
-          saetze: preise.saetze().map((x) => x.name),
-          personen: [...new Set([store.getMeta("name", ""), ...store.liste("stunden").map((x) => x.person)].filter(Boolean))],
-        }),
-      }, 3 * 60 * 1000);
-      const j = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(j.fehler || "Fehler " + res.status);
-      vorschau(j, vorgabeId, text);
-    } catch (err) {
-      info.textContent = (err.message === "Failed to fetch" || err.name === "AbortError" ? "Der Server zu Hause ist nicht erreichbar. Der Text bleibt gespeichert." : err.message);
-      sende.disabled = false; sende.textContent = "Auswerten";
-    }
+    alert(!st ? "Vorgemerkt. Der Server zu Hause ist gerade nicht erreichbar – das Diktat geht beim nächsten Abgleich von selbst raus."
+      : !st.claude ? "Gespeichert, aber noch nicht unterwegs: Zum Auswerten muss die Sicherung in Google Drive eingeschaltet sein (Mehr → Sicherung in die Cloud)."
+      : "Vorgemerkt. Nach dem nächsten Durchlauf steht das Diktat oben auf der Startseite zum Prüfen.\n\n" + ki.NAECHSTER_LAUF);
   };
   dialog.showModal();
   if (sofort) knopf ? knopf.click() : form.text.focus();
 }
 
-function vorschau(erg, vorgabeId, text) {
+// Ausgewertetes Diktat prüfen und eintragen
+export function pruefen(a) {
+  const erg = structuredClone(a.daten || {}), vorgabeId = a.baustelleId || "", text = a.text || "";
+  const tag = new Date(a.seit).toLocaleDateString("sv-SE"); // der Tag, an dem diktiert wurde
   const bst = erg.baustelle || {};
   const sb = erg.steckbrief || {};
   erg.stunden ||= []; erg.material ||= []; erg.masse ||= [];
@@ -135,6 +128,7 @@ function vorschau(erg, vorgabeId, text) {
   dialog.innerHTML = `
     <form method="dialog" class="dlg ki-vorschau diktat-vorschau">
       <h3>Aus dem Diktat</h3>
+      <details class="klein"><summary>Dein Text vom ${esc(new Date(a.seit).toLocaleDateString("de-DE"))}</summary><p class="leise">${esc(text)}</p></details>
       ${erg.unklar ? `<p class="hinweisbox klein">${esc(erg.unklar)}</p>` : ""}
       ${leer ? `<p class="warnbox klein">Im Diktat wurde nichts zum Eintragen gefunden.</p>` : ""}
       <label class="feld"><span>Baustelle</span><select name="baustelle"><option value="">– bitte wählen –</option>
@@ -199,7 +193,7 @@ function vorschau(erg, vorgabeId, text) {
       ? `<select name="wert">${Object.entries(BSTATUS).map(([s, l]) => `<option value="${s}" ${s === wert ? "selected" : ""}>${l}</option>`).join("")}</select>`
       : `<input name="wert" class="breit" ${typ ? `type="${typ}"` : ""} value="${esc(wert || "")}">`;
     if (wahl === "__neu") {
-      const start = { ...bst, name: neuName, status: bst.status || "laufend", beginn: bst.beginn || heute() };
+      const start = { ...bst, name: neuName, status: bst.status || "laufend", beginn: bst.beginn || tag };
       bstEl.innerHTML = `<h4>Neue Baustelle</h4>${BFELDER.map(([k, l, typ]) => `
         <div class="d-zeile d-feld" data-bfeld="${k}"><span class="d-label">${l}${k === "name" ? " *" : ""}</span>${eingabe(k, typ, start[k])}</div>`).join("")}`;
     } else {
@@ -221,7 +215,7 @@ function vorschau(erg, vorgabeId, text) {
   form.baustelle.onchange = bstZeichnen;
   form.querySelectorAll("[name=martart]").forEach((sel) => (sel.onchange = () => { sel.nextElementSibling.hidden = sel.value === "arbeit"; }));
   $("[data-abbrechen]", form).onclick = () => dialog.close();
-  $("[data-zurueck]", form).onclick = () => { merken(ENTWURF, text); diktieren(vorgabeId); };
+  $("[data-zurueck]", form).onclick = () => diktieren(vorgabeId, { ersetzt: a.id, text });
 
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -243,7 +237,7 @@ function vorschau(erg, vorgabeId, text) {
       else patch[z.dataset.sb] = wert(z, "wert");
     }
     if (form.notizAn?.checked && form.notiz.value.trim()) {
-      patch.notiz = [alt.notiz, `${ic("file-pen-line")} ${new Date().toLocaleDateString("de-DE")}: ${form.notiz.value.trim()}`].filter(Boolean).join("\n");
+      patch.notiz = [alt.notiz, `${ic("file-pen-line")} ${new Date(a.seit).toLocaleDateString("de-DE")}: ${form.notiz.value.trim()}`].filter(Boolean).join("\n");
     }
     let baustelleId = wahl;
     if (wahl === "__neu") baustelleId = (await store.speichern({ ...alt, ...patch })).id;
@@ -255,7 +249,7 @@ function vorschau(erg, vorgabeId, text) {
       if (z.dataset.art === "stunden") {
         const satz = store.get(wert(z, "satz"));
         await store.speichern({
-          typ: "stunden", baustelleId, datum: wert(z, "datum") || heute(), person: wert(z, "person"),
+          typ: "stunden", baustelleId, datum: wert(z, "datum") || tag, person: wert(z, "person"),
           stunden: String(zahl(wert(z, "stunden")) ?? ""), taetigkeit: wert(z, "taetigkeit"),
           von: erg.stunden[z.dataset.i].von || "", bis: erg.stunden[z.dataset.i].bis || "",
           satzId: satz?.id || "", satz: satz?.name || "", stundenpreis: satz?.preis || "",
@@ -268,7 +262,7 @@ function vorschau(erg, vorgabeId, text) {
         await store.speichern({
           typ: "material", baustelleId, bezeichnung: name, menge: wert(z, "menge"), einheit: wert(z, "einheit") || a?.einheit || "Stk",
           artikelId: a?.id || "", preis: a?.ek || "", vk: a?.vk || "", art,
-          status: art === "arbeit" ? "vorhanden" : wert(z, "status") || "vorhanden", datum: heute(), notiz: "aus Diktat",
+          status: art === "arbeit" ? "vorhanden" : wert(z, "status") || "vorhanden", datum: tag, notiz: "aus Diktat",
           ...(charge ? { charge } : {}), ...(kaliber ? { kaliber } : {}),
         });
       } else if (z.dataset.art === "masse") {
@@ -278,7 +272,7 @@ function vorschau(erg, vorgabeId, text) {
         });
       }
     }
-    merken(ENTWURF, "");
+    await store.loeschen(a.id);
     dialog.close();
     if (location.hash === `#/b/${baustelleId}`) window.dispatchEvent(new HashChangeEvent("hashchange"));
     else location.hash = `#/b/${baustelleId}`;
