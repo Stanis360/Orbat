@@ -12,7 +12,7 @@ const os = require("os");
 
 const TAGE_BEHALTEN = 60;
 const LEBENSZEICHEN_ABSTAND = 10 * 60 * 1000; // alle 10 Minuten
-const LEBENSZEICHEN_DATEI = "lebenszeichen-baustellen.json";
+const LEBENSZEICHEN_DATEI = "lebenszeichen-baustellen.txt";
 const START = new Date().toISOString();
 let konfigDatei, datenOrdner, datenDatei, zustand = () => ({});
 let laeuft = false, letzterFehler = "", letzteZahlen = null;
