@@ -11,15 +11,36 @@ const path = require("path");
 const os = require("os");
 
 const TAGE_BEHALTEN = 60;
-let konfigDatei, datenOrdner, datenDatei;
+const LEBENSZEICHEN_ABSTAND = 10 * 60 * 1000; // alle 10 Minuten
+const LEBENSZEICHEN_DATEI = "lebenszeichen-baustellen.txt";
+const START = new Date().toISOString();
+let konfigDatei, datenOrdner, datenDatei, zustand = () => ({});
 let laeuft = false, letzterFehler = "", letzteZahlen = null;
 
-function init({ datenOrdner: d, datenDatei: f }) {
+function init({ datenOrdner: d, datenDatei: f, zustand: z }) {
+  if (z) zustand = z;
   datenOrdner = d;
   datenDatei = f;
   konfigDatei = path.join(d, "cloud.json");
   setTimeout(sichernWennNoetig, 60 * 1000);
   setInterval(sichernWennNoetig, 60 * 60 * 1000); // stündlich prüfen, ob die heutige Sicherung fehlt
+  setTimeout(lebenszeichen, 15 * 1000);
+  setInterval(lebenszeichen, LEBENSZEICHEN_ABSTAND);
+}
+
+// Lebenszeichen für die Zentrale (JarvisOS): eine winzige Datei im
+// Sicherungsordner, damit man unterwegs sieht, ob die App läuft.
+// Enthält nur Zeiten und "ok/fehler/aus", KEINE Baustellen-Daten.
+function lebenszeichen() {
+  const k = konfig();
+  if (!k.aktiv || !k.ordner) return false;
+  try {
+    fs.writeFileSync(path.join(k.ordner, LEBENSZEICHEN_DATEI), JSON.stringify({
+      app: "Baustellen-App", zeit: new Date().toISOString(), gestartet: START,
+      sicherung: letzterFehler ? "fehler" : "ok", letzteSicherung: k.letzte || null, ...zustand(),
+    }, null, 1));
+    return true;
+  } catch { return false; } // z.B. Google Drive gerade nicht gestartet – beim nächsten Mal wieder
 }
 
 function konfig() {
@@ -127,8 +148,9 @@ async function sichern() {
     console.error(letzterFehler);
   } finally {
     laeuft = false;
+    lebenszeichen();
   }
   return status();
 }
 
-module.exports = { init, status, einstellungen, sichern };
+module.exports = { init, status, einstellungen, sichern, lebenszeichen };

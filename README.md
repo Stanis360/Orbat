@@ -242,6 +242,8 @@ Gesichert wird einmal am Tag:
 
 **KI-Schlüssel und Gmail-Passwort werden nicht in die Cloud gesichert.** Wie man wiederherstellt, steht in der Datei `LIES-MICH.txt` im Sicherungsordner.
 
+**Lebenszeichen:** Solange die Sicherung an ist und der Server läuft, schreibt er alle 10 Minuten die kleine Datei `lebenszeichen-baustellen.txt` in den Sicherungsordner. Daran erkennt die Zentrale JarvisOS auch unterwegs, ob die App läuft. Darin stehen nur Zeiten und „ok“, „fehler“ oder „aus“, keine Baustellen-Daten.
+
 Tipp: Lege auch den **Kundenordner** in Google Drive, z.B. `G:\Meine Ablage\Kunden`. Dann hast du Fotos und Dokumente zusätzlich von überall im Zugriff.
 
 ## Kundenordner einrichten (optional)

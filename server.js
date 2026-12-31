@@ -385,7 +385,14 @@ const server = http.createServer(async (req, res) => {
 });
 
 mail.init({ datenOrdner: DATEN_ORDNER, neuerDatensatz, aendern, alle: () => Object.values(bestand.records) });
-cloud.init({ datenOrdner: DATEN_ORDNER, datenDatei: DATEI });
+cloud.init({
+  datenOrdner: DATEN_ORDNER, datenDatei: DATEI,
+  // Für das Lebenszeichen: nur Zustände, keine Inhalte
+  zustand: () => {
+    const m = mail.status(), u = update.status();
+    return { mail: !m.aktiv ? "aus" : m.fehler ? "fehler" : "ok", version: u.installiert?.datum || null, updateDa: u.verfuegbar };
+  },
+});
 update.init({ wurzel: __dirname, datenOrdner: DATEN_ORDNER, vorBeenden: () => { if (speichernGeplant) jetztSpeichern(); } });
 pdf.init({ appOrdner: APP_ORDNER, dateiOrdner: path.join(DATEN_ORDNER, "dateien"), alle: () => Object.values(bestand.records), neuerDatensatz, aendern });
 ordner.init({
