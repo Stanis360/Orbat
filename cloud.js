@@ -153,4 +153,7 @@ async function sichern() {
   return status();
 }
 
-module.exports = { init, status, einstellungen, sichern, lebenszeichen };
+// Ordner der Sicherung, wenn sie eingeschaltet ist (auch für den E-Mail-Eingang über Claude)
+const ordner = () => { const k = konfig(); return k.aktiv && k.ordner ? k.ordner : ""; };
+
+module.exports = { init, status, ordner, einstellungen, sichern, lebenszeichen };

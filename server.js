@@ -25,6 +25,7 @@ const FOTO_ORDNER = path.join(DATEN_ORDNER, "fotos");
 const MAX_SICHERUNGEN = 30;
 const ki = require("./ki");
 const mail = require("./mail");
+const eingang = require("./eingang");
 const ordner = require("./ordner");
 const pdf = require("./pdf");
 const cloud = require("./cloud");
@@ -291,6 +292,12 @@ const server = http.createServer(async (req, res) => {
           dokumentart: wahl(d.dokumentart, ["angebot", "auftragsbestaetigung", "lieferschein", "rechnung", "sonstiges"]),
           preisart: wahl(d.preisart, ["netto", "listenpreis", "rabattpreis"]),
         };
+        // Über Claude auswerten: Die Datei wartet, bis Claude das nächste Mal nachsieht (siehe eingang.js)
+        if (d.ueberClaude) {
+          if (!eingang.bereit()) return antwort(res, 400, { fehler: "Dafür muss die Sicherung in Google Drive eingeschaltet sein (Mehr → Sicherung in die Cloud)." });
+          Object.assign(angaben, { wartet: { art: d.art === "plan" ? "plan" : "angebot", hinweis: text(d.hinweis, 500), seit: new Date().toISOString() }, nichtAuswertbar: "" });
+          setTimeout(eingang.abholen, 500);
+        }
         // Dasselbe Dokument noch einmal eingelesen → nicht doppelt ablegen, nur die Angaben auffrischen
         const hash = require("crypto").createHash("sha1").update(inhalt).digest("hex");
         const gleich = Object.values(bestand.records).find((r) => r.typ === "datei" && !r.deleted && r.baustelleId === b.id && r.hash === hash);
@@ -304,7 +311,7 @@ const server = http.createServer(async (req, res) => {
         fs.writeFileSync(path.join(ordnerDateien, `${id}.${endung}`), inhalt);
         const rec = neuerDatensatz({
           id, typ: "datei", baustelleId: b.id, name: text(d.name).replace(/[\\/:*?"<>|]/g, "-") || `Beleg.${endung}`, mime: d.mime, endung,
-          groesse: inhalt.length, art: ["altangebot", "konzession"].includes(d.art) ? d.art : "angebot", quelle: "eingelesen", datum: new Date().toLocaleDateString("sv-SE"), hash, ...angaben,
+          groesse: inhalt.length, art: ["altangebot", "konzession", "plan"].includes(d.art) ? d.art : "angebot", quelle: "eingelesen", datum: new Date().toLocaleDateString("sv-SE"), hash, ...angaben,
         });
         console.log(`${new Date().toLocaleTimeString("de-DE")}  Beleg abgelegt: ${rec.name} → ${b.name}`);
         return antwort(res, 200, { ok: true, id: rec.id, name: rec.name });
@@ -325,7 +332,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ---------- KI-Assistent ----------
-    if (url.pathname === "/api/ki/status") return antwort(res, 200, ki.status());
+    if (url.pathname === "/api/ki/status") return antwort(res, 200, { ...ki.status(), claude: eingang.bereit() });
     if (url.pathname === "/api/ki/schluessel" && req.method === "POST") {
       try {
         ki.schluesselSpeichern(JSON.parse((await body(req)).toString("utf8")).apiKey);
@@ -384,13 +391,13 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-mail.init({ datenOrdner: DATEN_ORDNER, neuerDatensatz, aendern, alle: () => Object.values(bestand.records) });
+mail.init({ datenOrdner: DATEN_ORDNER, neuerDatensatz, aendern, alle: () => Object.values(bestand.records), cloudOrdner: cloud.ordner });
 cloud.init({
   datenOrdner: DATEN_ORDNER, datenDatei: DATEI,
   // Für das Lebenszeichen: nur Zustände, keine Inhalte
   zustand: () => {
     const m = mail.status(), u = update.status();
-    return { mail: !m.aktiv ? "aus" : m.fehler ? "fehler" : "ok", version: u.installiert?.datum || null, updateDa: u.verfuegbar };
+    return { mail: m.eingang === "aus" ? "aus" : (m.aktiv ? m.fehler : m.claude.fehler) ? "fehler" : "ok", version: u.installiert?.datum || null, updateDa: u.verfuegbar };
   },
 });
 update.init({ wurzel: __dirname, datenOrdner: DATEN_ORDNER, vorBeenden: () => { if (speichernGeplant) jetztSpeichern(); } });
@@ -428,7 +435,7 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`  PDF-Ablage:           ${pd.bereit ? "bereit (" + pd.browser + ")" : "kein Edge/Chrome gefunden"}`);
   const o = ordner.status();
   console.log(`  Kundenordner:         ${o.aktiv ? o.wurzel : "aus"}`);
-  console.log(`  E-Mail-Eingang:       ${!m.paket ? "Paket fehlt (npm install)" : m.aktiv ? "an (" + m.email + ", alle 5 Minuten)" : "aus"}`);
+  console.log(`  E-Mail-Eingang:       ${!m.paket ? "Paket fehlt (npm install)" : m.aktiv ? "an (" + m.email + ", alle 5 Minuten)" : m.eingang === "claude" ? "über Claude (Google Drive)" : "aus"}`);
   const u = update.status();
   console.log(`  Version:              ${u.installiert ? new Date(u.installiert.datum).toLocaleDateString("de-DE") + " – " + u.installiert.nachricht.slice(0, 60) : "unbekannt"}`);
   console.log("\n  Fenster offen lassen. Beenden mit Strg+C.\n");
