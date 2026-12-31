@@ -384,13 +384,13 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-mail.init({ datenOrdner: DATEN_ORDNER, neuerDatensatz, aendern, alle: () => Object.values(bestand.records) });
+mail.init({ datenOrdner: DATEN_ORDNER, neuerDatensatz, aendern, alle: () => Object.values(bestand.records), cloudOrdner: cloud.ordner });
 cloud.init({
   datenOrdner: DATEN_ORDNER, datenDatei: DATEI,
   // Für das Lebenszeichen: nur Zustände, keine Inhalte
   zustand: () => {
     const m = mail.status(), u = update.status();
-    return { mail: !m.aktiv ? "aus" : m.fehler ? "fehler" : "ok", version: u.installiert?.datum || null, updateDa: u.verfuegbar };
+    return { mail: m.eingang === "aus" ? "aus" : (m.aktiv ? m.fehler : m.claude.fehler) ? "fehler" : "ok", version: u.installiert?.datum || null, updateDa: u.verfuegbar };
   },
 });
 update.init({ wurzel: __dirname, datenOrdner: DATEN_ORDNER, vorBeenden: () => { if (speichernGeplant) jetztSpeichern(); } });
@@ -428,7 +428,7 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`  PDF-Ablage:           ${pd.bereit ? "bereit (" + pd.browser + ")" : "kein Edge/Chrome gefunden"}`);
   const o = ordner.status();
   console.log(`  Kundenordner:         ${o.aktiv ? o.wurzel : "aus"}`);
-  console.log(`  E-Mail-Eingang:       ${!m.paket ? "Paket fehlt (npm install)" : m.aktiv ? "an (" + m.email + ", alle 5 Minuten)" : "aus"}`);
+  console.log(`  E-Mail-Eingang:       ${!m.paket ? "Paket fehlt (npm install)" : m.aktiv ? "an (" + m.email + ", alle 5 Minuten)" : m.eingang === "claude" ? "über Claude (Google Drive)" : "aus"}`);
   const u = update.status();
   console.log(`  Version:              ${u.installiert ? new Date(u.installiert.datum).toLocaleDateString("de-DE") + " – " + u.installiert.nachricht.slice(0, 60) : "unbekannt"}`);
   console.log("\n  Fenster offen lassen. Beenden mit Strg+C.\n");

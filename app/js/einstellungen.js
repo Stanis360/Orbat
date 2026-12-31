@@ -20,6 +20,8 @@ const kiText = (st) => !st ? nichtErreichbar
   : !st.paket ? "🟠 Auf dem PC fehlt das KI-Paket – Server einmal mit start-windows.bat neu starten (mit Internet)."
   : st.schluessel ? "🟢 Bereit" : "🟠 Noch kein API-Schlüssel hinterlegt";
 const mailText = (m) => !m ? nichtErreichbar
+  : m.eingang === "claude" ? (m.claude?.fehler ? "🟠 " + m.claude.fehler
+    : `🟢 Eingang über Claude${m.claude?.letzterAbruf ? ", zuletzt nachgesehen " + uhr(m.claude.letzterAbruf) : ""}`)
   : !m.paket ? "🟠 Auf dem PC fehlen die Pakete – Server einmal mit start-windows.bat neu starten (mit Internet)."
   : m.fehler && m.aktiv ? "🟠 " + m.fehler
   : m.aktiv ? `🟢 Eingang an – ${m.email}${m.letzterAbruf ? ", zuletzt geprüft " + uhr(m.letzterAbruf) : ""}${m.laeuft ? " (prüft gerade …)" : ""}`
@@ -77,30 +79,37 @@ const BEREICHE = {
     html: () => `
       <form class="karte form" id="mail-form">
         <p class="klein" id="mail-status">Status wird geprüft …</p>
-        ${hilfe(`Der Server schaut alle 5 Minuten in dein Gmail-Postfach (nur lesen – nichts wird markiert, verschoben oder gelöscht).
-          Mails mit Plänen, Angeboten oder Lieferscheinen als Anhang ordnet der KI-Assistent ein: daraus wird eine Baustelle mit den Anhängen und
-          Vorschlägen zum Prüfen. Mit denselben Zugangsdaten verschickt die App Angebote an Kunden und Bestellungen an Lieferanten –
+        ${hilfe(`Mails mit Plänen, Angeboten oder Lieferscheinen als Anhang werden eingeordnet: daraus wird eine Baustelle mit den Anhängen und
+          Vorschlägen zum Prüfen. In Gmail wird nur gelesen – nichts wird markiert, verschoben oder gelöscht.<br>
+          <b>Über Claude:</b> Claude wertet die Mails über dein Claude-Abo aus (geplante Aufgabe) und legt sie in Google Drive ab, die App holt sie dort alle 5 Minuten.
+          Das braucht keinen KI-Schlüssel und kein App-Passwort, nur die eingeschaltete Sicherung in Google Drive.<br>
+          <b>Über den KI-Schlüssel:</b> Der Server schaut alle 5 Minuten selbst ins Postfach, jede Auswertung kostet ein paar Cent.<br>
+          Mit Gmail-Adresse und App-Passwort verschickt die App Angebote an Kunden und Bestellungen an Lieferanten –
           dafür reicht es, Adresse und App-Passwort zu speichern. Das <b>App-Passwort</b> erstellst du im Google-Konto unter
           Sicherheit → App-Passwörter (nicht das normale Passwort).`)}
-        <label class="feld"><span>Gmail-Adresse</span><input name="email" type="email" autocomplete="off" placeholder="name@gmail.com"></label>
+        <label class="feld"><span>Gmail-Adresse, von der die App Mails sendet</span><input name="email" type="email" autocomplete="off" placeholder="name@gmail.com"></label>
         <label class="feld"><span>App-Passwort (16 Zeichen)</span><input name="passwort" type="password" autocomplete="off" placeholder="nur nötig beim ersten Mal oder zum Ändern"></label>
         <div class="felder">
-          <label class="feld check halb"><input type="checkbox" name="aktiv"><span>E-Mail-Eingang an</span></label>
-          <label class="feld halb"><span>Beim Einschalten auch ältere Mails</span><select name="tage"><option value="0">nur neue</option><option value="3">letzte 3 Tage</option><option value="7">letzte 7 Tage</option><option value="14">letzte 14 Tage</option></select></label>
+          <label class="feld halb"><span>E-Mail-Eingang</span><select name="eingang"><option value="claude">über Claude (ohne Extrakosten)</option><option value="schluessel">über den KI-Schlüssel (kostet je Mail)</option><option value="aus">aus</option></select></label>
+          <label class="feld halb" id="mail-tage"><span>Beim Einschalten auch ältere Mails</span><select name="tage"><option value="0">nur neue</option><option value="3">letzte 3 Tage</option><option value="7">letzte 7 Tage</option><option value="14">letzte 14 Tage</option></select></label>
         </div>
         <label class="feld"><span>Lieferanten – je Zeile einer, mit E-Mail für Bestellungen. Bei Mails von ihnen wird der Endkunde aus dem Dokument genommen, nie der Lieferant.</span><textarea name="lieferanten" rows="3" placeholder="Innerhofer; bestellung@innerhofer.it&#10;Bauexpert; info@bauexpert.it"></textarea></label>
-        <div class="knopfreihe"><button class="btn primaer" type="submit">Speichern &amp; testen</button><button class="btn" type="button" id="mail-jetzt">Jetzt Postfach prüfen</button></div>
+        <div class="knopfreihe"><button class="btn primaer" type="submit">Speichern &amp; testen</button><button class="btn" type="button" id="mail-jetzt">Jetzt nachsehen</button></div>
         <div id="mail-verlauf"></div>
       </form>`,
     verknuepfen() {
       const form = $("#mail-form");
+      // „auch ältere Mails“ gilt nur für den Weg über den KI-Schlüssel
+      const wegZeigen = () => { $("#mail-tage").hidden = form.eingang.value !== "schluessel"; };
+      form.eingang.onchange = wegZeigen;
       const anzeigen = (m) => {
         if (!document.body.contains(form)) return;
         statusText($("#mail-status"), mailText(m));
         if (!m) return;
         if (!form.email.value) form.email.value = m.email || "";
         if (!form.lieferanten.dataset.geladen && m.lieferanten) { form.lieferanten.value = m.lieferanten.join("\n"); form.lieferanten.dataset.geladen = "1"; }
-        form.aktiv.checked = m.aktiv;
+        form.eingang.value = m.eingang || (m.aktiv ? "schluessel" : "aus");
+        wegZeigen();
         $("#mail-verlauf").innerHTML = m.verlauf?.length ? `<p class="leise klein"><b>Zuletzt:</b></p><ul class="mail-verlauf">${m.verlauf.map((v) =>
           `<li><small class="leise">${tagUhr(v.zeit)}</small> ${v.betreff ? `<b>${esc(v.betreff)}</b> ` : ""}${esc(v.text)}</li>`).join("")}</ul>` : "";
       };
@@ -111,7 +120,7 @@ const BEREICHE = {
         knopf.disabled = true; knopf.textContent = "Teste Verbindung …";
         try {
           anzeigen(await ki.mailEinstellungen({
-            email: form.email.value.trim(), passwort: form.passwort.value, aktiv: form.aktiv.checked, tage: form.tage.value,
+            email: form.email.value.trim(), passwort: form.passwort.value, eingang: form.eingang.value, aktiv: form.eingang.value === "schluessel", tage: form.tage.value,
             lieferanten: form.lieferanten.value.split("\n").map((x) => x.trim()).filter(Boolean),
           }));
           form.passwort.value = "";
@@ -136,7 +145,7 @@ const BEREICHE = {
     html: () => `
       <form class="karte form" id="ki-form">
         <p class="klein" id="ki-status">Status wird geprüft …</p>
-        <p class="leise klein">Für Plan auslesen, Lieferscheine und Angebote einlesen, E-Mail-Eingang und Diktieren.</p>
+        <p class="leise klein">Für Plan auslesen, Lieferscheine und Angebote einlesen und Diktieren. Der E-Mail-Eingang geht auch ohne Schlüssel über Claude.</p>
         ${hilfe(`Der KI-Assistent nutzt Claude von Anthropic und läuft über deinen Server zu Hause. Dafür brauchst du einen eigenen
           <b>API-Schlüssel</b>: auf <b>console.anthropic.com</b> registrieren, Guthaben aufladen, unter „API Keys“ einen Schlüssel erstellen und hier einfügen.
           Kosten je Auswertung meist wenige Cent. Pläne und Belege werden dafür an Anthropic geschickt.`)}

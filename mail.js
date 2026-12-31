@@ -10,6 +10,7 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const ki = require("./ki");
+const eingang = require("./eingang");
 
 let ImapFlow = null, simpleParser = null;
 try {
@@ -46,14 +47,23 @@ let laeuft = false;
 let letzterFehler = "";
 let letzterAbruf = null;
 
-function init({ datenOrdner, neuerDatensatz, aendern, alle }) {
+function init({ datenOrdner, neuerDatensatz, aendern, alle, cloudOrdner }) {
   konfigDatei = path.join(datenOrdner, "mail.json");
   dateiOrdner = path.join(datenOrdner, "dateien");
   fs.mkdirSync(dateiOrdner, { recursive: true });
   api = { neuerDatensatz, aendern, alle };
   setTimeout(pruefen, 15000);
   setInterval(pruefen, INTERVALL);
+  eingang.init({
+    datenOrdner, alle, cloudOrdner, ablegen: ausClaude,
+    mailKonfig: () => { const k = konfig(); return { eingang: eingangsWeg(k), eigeneFirma: firmenName(), lieferanten: lieferanten(k) }; },
+    melden: (eintrag) => { const k = konfig(); verlauf(k, eintrag); konfigSpeichern(k); },
+  });
 }
+
+const firmenName = () => api.alle().find((r) => r.id === "firma")?.name || "";
+// Wer wertet die Mails aus? "claude" (über das Claude-Abo, Standard) · "schluessel" (API-Schlüssel, IMAP) · "aus"
+const eingangsWeg = (k) => (k.aktiv ? "schluessel" : k.eingang === "aus" ? "aus" : "claude");
 
 function konfig() {
   try { return JSON.parse(fs.readFileSync(konfigDatei, "utf8")); } catch { return {}; }
@@ -83,7 +93,7 @@ function status() {
   return {
     paket: !!(ImapFlow && simpleParser), aktiv: !!k.aktiv, email: k.email || "", hatPasswort: !!k.passwort,
     lieferanten: Array.isArray(k.lieferanten) ? k.lieferanten : STANDARD_LIEFERANTEN, lieferantenListe: lieferantenListe(k),
-    laeuft, letzterAbruf, fehler: letzterFehler, verlauf: (k.verlauf || []).slice(0, 10),
+    laeuft, letzterAbruf, fehler: letzterFehler, eingang: eingangsWeg(k), claude: eingang.status(), verlauf: (k.verlauf || []).slice(0, 10),
   };
 }
 
@@ -99,12 +109,15 @@ function verbindung(k) {
 
 // Einstellungen speichern und die Verbindung gleich testen.
 // Beim Einschalten werden nur NEUE Mails verarbeitet (optional: die letzten X Tage einmal mit).
-async function einstellungen({ email, passwort, aktiv, tage, lieferanten: liste }) {
-  if (!ImapFlow) throw new Error("Auf dem PC fehlen noch die Pakete für den E-Mail-Eingang. Server einmal mit start-windows.bat neu starten (mit Internet).");
+async function einstellungen({ email, passwort, aktiv, eingang: wahl, tage, lieferanten: liste }) {
+  // Ältere App-Stände auf dem Handy schicken nur "aktiv"
+  if (["claude", "schluessel", "aus"].includes(wahl)) aktiv = wahl === "schluessel";
+  if (!ImapFlow && (aktiv || passwort)) throw new Error("Auf dem PC fehlen noch die Pakete für den E-Mail-Eingang. Server einmal mit start-windows.bat neu starten (mit Internet).");
   const k = konfig();
   k.email = String(email || k.email || "").trim();
   if (passwort) k.passwort = String(passwort).replace(/\s+/g, "");
   k.aktiv = !!aktiv;
+  if (wahl === "claude" || wahl === "aus") k.eingang = wahl;
   if (Array.isArray(liste)) k.lieferanten = liste.map((x) => String(x).trim()).filter(Boolean);
   if (k.aktiv || passwort) {
     if (!k.email || !k.passwort) throw new Error("Bitte Gmail-Adresse und App-Passwort eintragen.");
@@ -138,13 +151,14 @@ async function einstellungen({ email, passwort, aktiv, tage, lieferanten: liste 
   k.gespeichertAm = new Date().toISOString();
   konfigSpeichern(k);
   letzterFehler = "";
-  if (k.aktiv) setTimeout(pruefen, 1000);
+  setTimeout(pruefen, 1000);
   return status();
 }
 
 // ---------- Abruf ----------
 async function pruefen() {
   const k = konfig();
+  if (!k.aktiv) return eingang.abholen();
   if (laeuft || !k.aktiv || !ImapFlow || !k.email || !k.passwort) return;
   if (!ki.status().schluessel || !ki.status().paket) { letzterFehler = "Der KI-Assistent ist nicht eingerichtet (API-Schlüssel fehlt)."; return; }
   laeuft = true;
@@ -217,7 +231,7 @@ async function verarbeiten(source, k) {
   const fuerKi = anhaenge.filter((a) => a.size <= (a.mime === "application/pdf" ? MAX_KI_PDF : MAX_KI_BILD));
 
   // Kommt die Mail von einem Lieferanten? Dann ist der Kunde der im Dokument genannte Endkunde.
-  const eigeneFirma = api.alle().find((r) => r.id === "firma")?.name || "";
+  const eigeneFirma = firmenName();
   const absender = [von.name, von.address].filter(Boolean).join(" ");
   const lieferant = lieferanten(k).find((l) => istFremd(absender, [l])) || null;
 
@@ -239,7 +253,45 @@ async function verarbeiten(source, k) {
     verlauf(k, { betreff, text: "Keine Anfrage – " + (einordnung.grund || "nicht relevant") });
     return true;
   }
+  await ablegen({
+    von, absender, betreff, datum, text: mail.text || "", anhaenge, fuerKi, einordnung, lieferant, eigeneFirma,
+    auslesen: (a, art, b) => (art === "plan"
+      ? ki.planAuslesen({ datei: a.content.toString("base64"), mime: a.mime })
+      : ki.angebotAuslesen({
+        datei: a.content.toString("base64"), mime: a.mime,
+        arbeiten: ki.arbeitenAusPreisliste(api.alle()), vorhanden: ki.materialAufBaustelle(api.alle(), b.id), firma: eigeneFirma,
+      })),
+  }, k);
+  return true;
+}
 
+// Von Claude fertig ausgewertete Mail (siehe eingang.js) genauso ablegen wie eine selbst ausgewertete
+async function ausClaude(p) {
+  const k = konfig();
+  const von = { name: p.von.name, address: p.von.adresse };
+  const absender = [von.name, von.address].filter(Boolean).join(" ");
+  await ablegen({
+    von, absender, betreff: p.betreff || "(ohne Betreff)", datum: new Date(p.datum), text: p.text,
+    anhaenge: p.anhaenge, fuerKi: p.anhaenge, einordnung: p.einordnung,
+    lieferant: lieferanten(k).find((l) => istFremd(absender, [l])) || null, eigeneFirma: firmenName(),
+    auslesen: async (a, art, b) => {
+      if (!a.daten) throw new Error("nicht auswertbar");
+      if (art !== "angebot") return a.daten;
+      // Nur auf Material dieser Baustelle verweisen und nur Arbeiten aus der eigenen Preisliste vorschlagen
+      const da = new Set(ki.materialAufBaustelle(api.alle(), b.id).map((m) => m.id));
+      const arbeiten = new Set(ki.arbeitenAusPreisliste(api.alle()).map((x) => x.name));
+      return {
+        ...a.daten,
+        positionen: a.daten.positionen.map((x) => (da.has(x.bezug) ? x : { ...x, bezug: null })),
+        arbeiten: a.daten.arbeiten.filter((x) => arbeiten.has(x.name)),
+      };
+    },
+  }, k);
+  konfigSpeichern(k);
+}
+
+// Eingeordnete Mail in die App übernehmen: Baustelle finden oder anlegen, Anhänge ablegen, Vorschläge zum Prüfen
+async function ablegen({ von, absender, betreff, datum, text: mailText, anhaenge, fuerKi, einordnung, lieferant, eigeneFirma, auslesen }, k) {
   // Lieferanten und die eigene Firma sind nie der Kunde – auch wenn die KI sie so eingetragen hat
   const fremd = [...lieferanten(k), einordnung.lieferant, eigeneFirma].filter(Boolean);
   const vomLieferanten = !!(lieferant || einordnung.lieferant);
@@ -270,7 +322,7 @@ async function verarbeiten(source, k) {
   // Den Mailtext selbst als Textdatei ablegen (kommt auch in den Kundenordner auf dem PC)
   {
     const id = crypto.randomBytes(16).toString("hex");
-    const text = `Von: ${absender}\r\nDatum: ${datum.toLocaleString("de-DE")}\r\nBetreff: ${betreff}\r\nAnhänge: ${anhaenge.map((a) => a.filename).join(", ")}\r\n\r\n${(mail.text || "").replace(/\r?\n/g, "\r\n")}`;
+    const text = `Von: ${absender}\r\nDatum: ${datum.toLocaleString("de-DE")}\r\nBetreff: ${betreff}\r\nAnhänge: ${anhaenge.map((a) => a.filename).join(", ")}\r\n\r\n${mailText.replace(/\r?\n/g, "\r\n")}`;
     fs.writeFileSync(path.join(dateiOrdner, `${id}.txt`), "\ufeff" + text);
     api.neuerDatensatz({
       id, typ: "datei", baustelleId: b.id, name: `E-Mail ${datum.toLocaleDateString("sv-SE")} ${betreff}`.replace(/[\\/:*?"<>|]/g, "-").slice(0, 90) + ".txt",
@@ -295,12 +347,7 @@ async function verarbeiten(source, k) {
     if (!kiNr) { ergebnisse.push(`${a.filename}: zu groß für die Auswertung`); continue; }
     if (art !== "plan" && art !== "angebot") continue;
     try {
-      const daten = art === "plan"
-        ? await ki.planAuslesen({ datei: a.content.toString("base64"), mime: a.mime })
-        : await ki.angebotAuslesen({
-          datei: a.content.toString("base64"), mime: a.mime,
-          arbeiten: ki.arbeitenAusPreisliste(api.alle()), vorhanden: ki.materialAufBaustelle(api.alle(), b.id), firma: eigeneFirma,
-        });
+      const daten = await auslesen(a, art, b);
       api.neuerDatensatz({ typ: "vorschlag", baustelleId: b.id, art, dateiId: id, dateiName: a.filename || "", daten });
       // Angaben zum Beleg gleich am Anhang merken (Liste „Belege vom Lieferanten“ bei Material und Angebot)
       if (art === "angebot") api.aendern(id, { lieferant: daten.lieferant || lieferantName || "", dokumentart: daten.dokumentart || "", preisart: daten.preisart || "", nummer: daten.angebotsnummer || "", belegDatum: daten.datum || "" });
@@ -312,7 +359,6 @@ async function verarbeiten(source, k) {
   }
   verlauf(k, { betreff, text: `→ Baustelle „${b.name}“ · ${anhaenge.length} Anhang/Anhänge${ergebnisse.length ? " · " + ergebnisse.join("; ") : ""}` });
   console.log(`${new Date().toLocaleTimeString("de-DE")}  E-Mail eingelesen: ${betreff} → ${b.name}`);
-  return true;
 }
 
 function dateiPfad(id) {

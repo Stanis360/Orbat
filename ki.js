@@ -614,4 +614,4 @@ function konzessionAuslesen({ datei, mime, seiten, firma, baustellen }) {
   });
 }
 
-module.exports = { init, status, schluesselSpeichern, planAuslesen, angebotAuslesen, eigenesAngebotAuslesen, konzessionAuslesen, arbeitenAusPreisliste, materialAufBaustelle, mailEinordnen, diktatAuswerten, KiFehler };
+module.exports = { MAIL_SCHEMA, MAIL_ANWEISUNG, PLAN_SCHEMA, PLAN_ANWEISUNG, ANGEBOT_SCHEMA, ANGEBOT_ANWEISUNG, init, status, schluesselSpeichern, planAuslesen, angebotAuslesen, eigenesAngebotAuslesen, konzessionAuslesen, arbeitenAusPreisliste, materialAufBaustelle, mailEinordnen, diktatAuswerten, KiFehler };
